@@ -13,7 +13,8 @@ import java.util.jar.Attributes;
 import java.util.jar.JarEntry;
 import java.util.jar.JarOutputStream;
 import java.util.jar.Manifest;
-import java.util.regex.Pattern;
+import com.google.gson.JsonObject;
+import com.google.gson.JsonParser;
 
 /** A WebArtifact is a Maven JAR containing the client's source package. */
 final class ClientPackage {
@@ -21,13 +22,17 @@ final class ClientPackage {
 	private ClientPackage() { }
 
 	static Path create(Path client, Path destination, DistributionManagement distribution) throws IOException {
-		String legio = Files.readString(client.resolve("artifact.legio"));
-		var artifact = Pattern.compile("\\bArtifact\\s*\\(([^)]*)\\)\\s*([A-Za-z0-9_.-]+)", Pattern.DOTALL).matcher(legio);
-		if (!artifact.find()) throw new IOException("Missing Artifact declaration in " + client.resolve("artifact.legio"));
-		String group = attribute(artifact.group(1), "groupId");
-		String version = attribute(artifact.group(1), "version");
-		String name = artifact.group(2);
-		if (!name.matches("[A-Za-z0-9_.-]+") || !version.matches("[A-Za-z0-9_.-]+")) throw new IOException("Invalid client Maven coordinates");
+		JsonObject root;
+		try { root = JsonParser.parseString(Files.readString(client.resolve("package.json"))).getAsJsonObject(); }
+		catch (RuntimeException exception) { throw new IOException("Invalid client package.json in " + client, exception); }
+		JsonObject maven;
+		try { maven = root.has("maven") ? root.getAsJsonObject("maven") : new JsonObject(); }
+		catch (RuntimeException exception) { throw new IOException("Expected maven object in " + client.resolve("package.json"), exception); }
+		String group = attribute(maven, "groupId");
+		String version = attribute(root, "version");
+		String name = maven.has("artifactId") ? attribute(maven, "artifactId") : attribute(root, "name");
+		if (!group.matches("[A-Za-z0-9_][A-Za-z0-9_.-]*") || !name.matches("[A-Za-z0-9_][A-Za-z0-9_.-]*") || !version.matches("[A-Za-z0-9_][A-Za-z0-9_.-]*"))
+			throw new IOException("Invalid Maven coordinates in package.json; scoped npm names require maven.artifactId");
 		Files.createDirectories(destination);
 		Path pom = destination.resolve("pom.xml");
 		var model = new Model();
@@ -52,10 +57,10 @@ final class ClientPackage {
 		return pom;
 	}
 
-	private static String attribute(String declaration, String name) throws IOException {
-		var matcher = Pattern.compile("\\b" + name + "\\s*=\\s*\"([^\"]+)\"").matcher(declaration);
-		if (!matcher.find()) throw new IOException("Missing " + name + " in client Artifact declaration");
-		return matcher.group(1);
+	private static String attribute(JsonObject object, String name) throws IOException {
+		if (object == null || !object.has(name) || !object.get(name).isJsonPrimitive() || !object.get(name).getAsJsonPrimitive().isString() || object.get(name).getAsString().isBlank())
+			throw new IOException("Missing or invalid " + name + " in client package.json (Maven groupId belongs in maven.groupId)");
+		return object.get(name).getAsString();
 	}
 
 	private static void writeJar(Path client, Path jar, Path pom, String group, String artifact, String version) throws IOException {

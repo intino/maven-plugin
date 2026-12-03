@@ -87,10 +87,9 @@ public final class InitMojo extends AbstractMojo {
 		Path pom = module.resolve("pom.xml");
 		if (Files.exists(pom)) { getLog().info("Keeping existing " + pom); return; }
 		if (!isServer(module)) { getLog().warn("Skipping module without server artifact.legio: " + module); return; }
-		String builder = konosVersion(Files.readString(module.resolve("artifact.legio")));
-		var model = new Model();
-		model.setModelVersion("4.0.0"); model.setGroupId(reactor.getGroupId() == null ? groupId : reactor.getGroupId());
-		model.setArtifactId(module.getFileName().toString()); model.setVersion(reactor.getVersion() == null ? version : reactor.getVersion());
+		String artifact = Files.readString(module.resolve("artifact.legio"));
+		String builder = konosVersion(artifact);
+		var model = initialModuleModel(artifact);
 		model.addRepository(repository()); model.addPluginRepository(repository());
 		var plugin = new Plugin();
 		plugin.setGroupId("io.intino"); plugin.setArtifactId("intino-maven-plugin"); plugin.setVersion(mojoExecution.getVersion());
@@ -102,6 +101,23 @@ public final class InitMojo extends AbstractMojo {
 		model.setBuild(new Build()); model.getBuild().addPlugin(plugin);
 		try (Writer output = Files.newBufferedWriter(pom, java.nio.file.StandardOpenOption.CREATE_NEW)) { new MavenXpp3Writer().write(output, model); }
 		getLog().info("Created " + pom + " with Konos " + builder + "; run intino:import to migrate it");
+	}
+
+	static Model initialModuleModel(String legio) throws MojoExecutionException {
+		var declaration = Pattern.compile("\\bArtifact\\s*\\(([^)]*)\\)\\s*([A-Za-z0-9_.-]+)", Pattern.DOTALL).matcher(legio);
+		if (!declaration.find()) throw new MojoExecutionException("Missing Artifact declaration in artifact.legio");
+		var model = new Model();
+		model.setModelVersion("4.0.0");
+		model.setArtifactId(declaration.group(2));
+		model.setGroupId(artifactAttribute(declaration.group(1), "groupId"));
+		model.setVersion(artifactAttribute(declaration.group(1), "version"));
+		return model;
+	}
+
+	private static String artifactAttribute(String attributes, String name) throws MojoExecutionException {
+		var matcher = Pattern.compile("\\b" + name + "\\s*=\\s*\"([^\"]+)\"").matcher(attributes);
+		if (!matcher.find()) throw new MojoExecutionException("Missing " + name + " in Artifact declaration in artifact.legio");
+		return matcher.group(1);
 	}
 
 	private static Repository repository() {

@@ -30,7 +30,6 @@ public final class ValidateMojo extends AbstractMojo {
 		}
 		var errors = new ArrayList<String>();
 		Path module = projectDirectory.toPath();
-		if (!Files.isRegularFile(module.resolve("artifact.legio"))) errors.add("Missing artifact.legio in " + module);
 		if (!Files.isDirectory(sourceDirectory.toPath())) errors.add("Missing model directory " + sourceDirectory);
 		for (Path client : clientDirectories(errors)) validateClient(client, errors);
 		if (!errors.isEmpty()) throw new MojoFailureException("Intino validation failed:\n - " + String.join("\n - ", errors));

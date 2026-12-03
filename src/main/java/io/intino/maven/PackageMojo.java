@@ -6,6 +6,9 @@ import org.apache.maven.plugins.annotations.LifecyclePhase;
 import org.apache.maven.plugins.annotations.Mojo;
 import org.apache.maven.plugins.annotations.Parameter;
 import org.apache.maven.project.MavenProject;
+import org.apache.maven.plugins.annotations.Component;
+import org.apache.maven.repository.RepositorySystem;
+import org.apache.maven.artifact.repository.ArtifactRepository;
 
 import java.io.File;
 import java.io.IOException;
@@ -34,6 +37,11 @@ public class PackageMojo extends AbstractMojo {
 	private File buildDirectory;
 	@Parameter(defaultValue = "${project}", readonly = true, required = true)
 	private MavenProject project;
+	@Component private RepositorySystem repositorySystem;
+	@Parameter(defaultValue = "${localRepository}", readonly = true)
+	private ArtifactRepository localRepository;
+	@Parameter(defaultValue = "${project.remoteArtifactRepositories}", readonly = true)
+	private List<ArtifactRepository> repositories;
 	@Parameter(property = "intino.npmExecutable", defaultValue = "npm")
 	private String npmExecutable;
 	@Parameter(property = "intino.buildScript", defaultValue = "build")
@@ -70,6 +78,7 @@ public class PackageMojo extends AbstractMojo {
 			return null;
 		}
 		Path clientOutput = webpackOutputDirectory(client);
+		WebArtifactsMojo.installClient(client, repositorySystem, localRepository, repositories);
 		Path fingerprint = buildDirectory.toPath().resolve("intino/ui").resolve(client.getFileName() + ".sha256");
 		if (forceUiBuild || requiresBuild(client, clientOutput, fingerprint)) {
 			getLog().info("Building client " + client);

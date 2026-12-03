@@ -18,8 +18,11 @@ import java.util.List;
 import java.util.Properties;
 
 abstract class KonosMojo extends AbstractMojo {
-	@Parameter(required = true)
+	@Parameter
 	private String intinoBuilderVersion;
+	/** Explicit opt-in for compatibility with legacy Legio-managed builds. */
+	@Parameter(defaultValue = "false")
+	private boolean useLegioSettings;
 	@Parameter(defaultValue = "${project.basedir}", readonly = true)
 	private File projectDirectory;
 	@Parameter(defaultValue = "${project.build.directory}", readonly = true)
@@ -37,11 +40,17 @@ abstract class KonosMojo extends AbstractMojo {
 	private File sourceDirectory;
 	@Parameter(defaultValue = "${project.basedir}/gen")
 	private File generatedSourcesDirectory;
+	/** Exported accessor projects are kept outside the server's generated Java sources. */
+	@Parameter(defaultValue = "${project.build.directory}/intino/accessors")
+	private File accessorsDirectory;
 	/** Legacy Builder generationPackage suffix. It is appended to the artifact Java package. */
 	@Parameter
 	private String generationPackage;
 	@Parameter
 	private String moduleParameters;
+	/** Maven coordinates of the application archetype, when Konos extends its base box. */
+	@Parameter
+	private String archetype;
 	@Parameter(defaultValue = "${project.build.resources[0].directory}", readonly = true)
 	private File resourcesDirectory;
 	/** Existing Konos arguments file; when supplied it is passed unchanged to the builder. */
@@ -62,22 +71,37 @@ abstract class KonosMojo extends AbstractMojo {
 	}
 
 	private File resolveBuilder() throws MojoExecutionException {
+		String builderVersion = currentBuilderVersion();
 		try {
-			Artifact artifact = repositorySystem.createArtifact("io.intino", "konos", intinoBuilderVersion, "jar");
+			getLog().info("Konos builder: " + builderVersion);
+			Artifact artifact = repositorySystem.createArtifact("io.intino", "konos", builderVersion, "jar");
 			var result = repositorySystem.resolve(new ArtifactResolutionRequest()
 				.setArtifact(artifact).setRemoteRepositories(repositories).setLocalRepository(localRepository));
-			if (!result.isSuccess()) throw new MojoExecutionException("Unable to resolve io.intino:konos:" + intinoBuilderVersion + ": " + result.getExceptions());
+			if (!result.isSuccess()) throw new MojoExecutionException("Unable to resolve io.intino:konos:" + builderVersion + ": " + result.getExceptions());
 			return artifact.getFile();
 		} catch (Exception exception) {
-			throw new MojoExecutionException("Cannot resolve io.intino:konos:" + intinoBuilderVersion, exception);
+			throw new MojoExecutionException("Cannot resolve io.intino:konos:" + builderVersion, exception);
 		}
+	}
+
+	private String currentBuilderVersion() throws MojoExecutionException {
+		Path legio = projectDirectory.toPath().resolve("artifact.legio");
+		if (useLegioSettings && Files.isRegularFile(legio)) {
+			try { return InitMojo.konosVersion(Files.readString(legio)); }
+			catch (IOException exception) { throw new MojoExecutionException("Cannot read Konos version from " + legio, exception); }
+		}
+		if (intinoBuilderVersion == null || intinoBuilderVersion.isBlank()) throw new MojoExecutionException("Configure intinoBuilderVersion in the Maven plugin configuration");
+		return intinoBuilderVersion;
 	}
 
 	private Path createArgumentsFile(String mode) throws MojoExecutionException {
 		try {
 			Path generated = buildDirectory.toPath().resolve("intino").resolve(mode.toLowerCase() + ".args");
 			Files.createDirectories(generated.getParent());
-			Path output = generatedSourcesDirectory.toPath();
+			Path output = "Export".equals(mode)
+				? (accessorsDirectory == null ? buildDirectory.toPath().resolve("intino/accessors") : accessorsDirectory.toPath())
+				: generatedSourcesDirectory.toPath();
+			Files.createDirectories(output);
 			var values = new ArrayList<String>();
 			try (var files = Files.walk(sourceDirectory.toPath())) {
 				files.filter(path -> path.toString().endsWith(".konos") || path.toString().endsWith(".tara"))
@@ -86,7 +110,7 @@ abstract class KonosMojo extends AbstractMojo {
 			Path intinoProject = intinoProjectDirectory();
 			Path intinoDirectory = intinoProject.resolve(".intino");
 			values.add("");
-			values.addAll(List.of("def.file", "", "project", intinoProject.toString(), "module", artifactId,
+			values.addAll(List.of("def.file", "", "project", intinoProject.getFileName().toString(), "module", artifactId,
 				"project.path", intinoProject.toString(), "intino.project.path", intinoDirectory.toString(), "module.path", projectDirectory.getAbsolutePath(),
 				"outputpath", output.toString(), "final_outputpath", outputDirectory.getAbsolutePath(),
 				"res.path", resourcesDirectory == null ? projectDirectory.toPath().resolve("src/main/resources").toString() : resourcesDirectory.getAbsolutePath(),
@@ -96,7 +120,8 @@ abstract class KonosMojo extends AbstractMojo {
 				"generation.package", generationPackage()));
 			String parameters = moduleParameters == null || moduleParameters.isBlank() ? importedSetting("moduleParameters") : moduleParameters;
 			if (parameters != null && !parameters.isBlank()) values.addAll(List.of("module.parameters", parameters));
-			values.addAll(List.of("compilation.mode", mode));
+			if (archetype != null && !archetype.isBlank()) values.addAll(List.of("archetype", archetype));
+			values.addAll(List.of("phase", "COMPILE", "compilation.mode", mode));
 			Files.writeString(generated, String.join("\n", values) + "\n");
 			return generated;
 		} catch (IOException exception) { throw new MojoExecutionException("Cannot create Konos arguments file", exception); }
@@ -106,7 +131,7 @@ abstract class KonosMojo extends AbstractMojo {
 	private Path intinoProjectDirectory() {
 		Path current = projectDirectory.toPath().toAbsolutePath();
 		while (current != null) {
-			if (Files.isDirectory(current.resolve(".intino")) || Files.isRegularFile(current.resolve("project.legio"))) return current;
+			if (Files.isDirectory(current.resolve(".mvn")) || Files.isDirectory(current.resolve(".intino")) || Files.isRegularFile(current.resolve("project.legio"))) return current;
 			current = current.getParent();
 		}
 		return projectDirectory.toPath().toAbsolutePath();
@@ -115,6 +140,7 @@ abstract class KonosMojo extends AbstractMojo {
 	private String generationPackage() throws MojoExecutionException {
 		String suffix = generationPackage == null || generationPackage.isBlank() ? importedSetting("generationPackage") : generationPackage;
 		if (suffix == null || suffix.isBlank()) suffix = "konos";
+		if (suffix.contains(".")) return suffix;
 		String base = basePackage();
 		return suffix.isBlank() ? base : base + "." + suffix;
 	}
@@ -132,6 +158,7 @@ abstract class KonosMojo extends AbstractMojo {
 	}
 
 	private String importedSetting(String name) throws MojoExecutionException {
+		if (!useLegioSettings) return null;
 		Path settings = buildDirectory.toPath().resolve("intino/konos.properties");
 		if (!Files.isRegularFile(settings)) return null;
 		try (var input = Files.newInputStream(settings)) {

@@ -7,7 +7,6 @@ import org.apache.maven.plugin.AbstractMojo;
 import org.apache.maven.plugin.MojoExecution;
 import org.apache.maven.plugin.MojoExecutionException;
 import org.apache.maven.plugins.annotations.Component;
-import org.apache.maven.plugins.annotations.LifecyclePhase;
 import org.apache.maven.plugins.annotations.Mojo;
 import org.apache.maven.plugins.annotations.Parameter;
 import org.apache.maven.repository.RepositorySystem;
@@ -35,8 +34,8 @@ import java.util.jar.JarFile;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
-/** Regenerates Maven metadata for this server module and its declared UI siblings. */
-@Mojo(name = "import", defaultPhase = LifecyclePhase.INITIALIZE, threadSafe = true)
+/** Explicitly migrates a legacy module to Maven-managed configuration. */
+@Mojo(name = "import", threadSafe = true)
 public final class ImportMojo extends AbstractMojo {
 	private static final Pattern WEB_ARTIFACT = Pattern.compile("WebArtifact\\(\\s*\\\"([^\\\"]+)\\\"\\s*,\\s*\\\"([^\\\"]+)\\\"\\s*,\\s*\\\"([^\\\"]+)\\\"\\s*\\)\\s*([^\\s]+)");
 	private static final Pattern UI_SERVICE = Pattern.compile("(?m)^\\s*Service(?:\\([^\\r\\n]*\\))?\\s+([A-Za-z][A-Za-z0-9_]*)\\s+(?:as|is)\\s+UI\\b");
@@ -53,6 +52,8 @@ public final class ImportMojo extends AbstractMojo {
 	private File projectDirectory;
 	@Parameter(defaultValue = "${project.packaging}", readonly = true)
 	private String packaging;
+	@Parameter(property = "intino.forceImport", defaultValue = "false")
+	private boolean forceImport;
 	@Parameter(defaultValue = "${project.build.directory}", readonly = true)
 	private File buildDirectory;
 	@Parameter(defaultValue = "${project.basedir}/../project.legio")
@@ -80,13 +81,24 @@ public final class ImportMojo extends AbstractMojo {
 	private RepositorySystem repositorySystem;
 
 	@Override public void execute() throws MojoExecutionException {
+		if (mojoExecution != null && mojoExecution.getLifecyclePhase() != null) {
+			getLog().warn("Importación automática omitida. Quite el goal import de las executions del POM; use intino:import solo para migrar.");
+			return;
+		}
 		if ("pom".equals(packaging)) {
 			getLog().info("Skipping Intino import for aggregator " + projectDirectory);
 			return;
 		}
+		Path pom = projectDirectory == null ? null : projectDirectory.toPath().resolve("pom.xml");
+		if (pom != null && Files.isRegularFile(pom) && !forceImport) {
+			try (var reader = Files.newBufferedReader(pom)) {
+				if ("true".equals(new MavenXpp3Reader().read(reader).getProperties().getProperty("intino.migrated")))
+					throw new MojoExecutionException("This module is already migrated. Edit pom.xml directly; use -Dintino.forceImport=true only to regenerate from Legio intentionally.");
+			} catch (MojoExecutionException exception) { throw exception; }
+			catch (Exception exception) { throw new MojoExecutionException("Cannot inspect migration status in " + pom, exception); }
+		}
 		requireVersion("legio2mavenVersion", legio2mavenVersion);
 		requireVersion("legio2packagejsonVersion", legio2packagejsonVersion);
-		requireVersion("intinoBuilderVersion", intinoBuilderVersion);
 		scan(projectDirectory.toPath());
 		for (Path client : clientDirectories()) {
 			if (Files.isDirectory(client)) scan(client);
@@ -135,9 +147,12 @@ public final class ImportMojo extends AbstractMojo {
 		try { content = Files.readString(legio); }
 		catch (IOException exception) { throw new MojoExecutionException("Cannot read " + legio, exception); }
 		boolean client = content.contains("WebImports");
-		if (!client) saveKonosSettings(content);
 		File converter = resolve("io.intino", client ? "legio2packagejson" : "legio2maven", client ? legio2packagejsonVersion : legio2mavenVersion);
-		if (client) convertClient(converter, legio.getParent());
+		if (client) {
+			convertClient(converter, legio.getParent());
+			try { PackageJson.initializeMavenCoordinates(legio.getParent().resolve("package.json"), content); }
+			catch (IOException exception) { throw new MojoExecutionException("Cannot save client Maven coordinates", exception); }
+		}
 		else convertServer(converter, legio.getParent(), content);
 		if (client) unpackWebArtifacts(content, legio.getParent());
 	}
@@ -172,10 +187,13 @@ public final class ImportMojo extends AbstractMojo {
 			migrateLifecycleGoals(plugin);
 			if (plugin.getExecutions().isEmpty()) {
 				var execution = new PluginExecution();
-				execution.addGoal("import"); execution.addGoal("export"); execution.addGoal("generate");
+				execution.addGoal("export"); execution.addGoal("generate");
 				plugin.addExecution(execution);
 			}
 			ensurePackageExecution(plugin);
+			model.getProperties().setProperty("intino.migrated", "true");
+			for (Path mainTest : RunConfigurationTests.create(model, legio, pom.getParent()))
+				getLog().info("Creado lanzador de configuración: " + mainTest);
 			try (Writer output = Files.newBufferedWriter(pom)) { new MavenXpp3Writer().write(output, model); }
 		} catch (Exception exception) { throw new MojoExecutionException("Cannot add intino-maven-plugin to " + pom, exception); }
 	}
@@ -199,12 +217,18 @@ public final class ImportMojo extends AbstractMojo {
 
 	private void migrateLifecycleGoals(Plugin plugin) {
 		for (PluginExecution execution : plugin.getExecutions()) {
+			execution.getGoals().removeIf("import"::equals);
 			if (execution.getGoals().remove("compile") && !execution.getGoals().contains("generate")) execution.addGoal("generate");
 			if (execution.getGoals().remove("package") && !execution.getGoals().contains("package-ui")) execution.addGoal("package-ui");
 		}
+		plugin.getExecutions().removeIf(execution -> execution.getGoals().isEmpty());
 	}
 
 	private void ensurePackageExecution(Plugin plugin) {
+		if (plugin.getExecutions().stream().noneMatch(execution -> execution.getGoals().contains("resolve-web-artifacts"))) {
+			var resolve = new PluginExecution(); resolve.setId("intino-resolve-web-artifacts");
+			resolve.setPhase("initialize"); resolve.addGoal("resolve-web-artifacts"); plugin.addExecution(resolve);
+		}
 		if (plugin.getExecutions().stream().anyMatch(execution -> execution.getGoals().contains("package-ui"))) return;
 		var execution = new PluginExecution();
 		execution.setId("intino-package-ui");
@@ -263,11 +287,11 @@ public final class ImportMojo extends AbstractMojo {
 		}
 	}
 
-	private Xpp3Dom configuration(String legio) {
+	private Xpp3Dom configuration(String legio) throws MojoExecutionException {
 		var root = new Xpp3Dom("configuration");
 		add(root, "legio2mavenVersion", legio2mavenVersion);
 		add(root, "legio2packagejsonVersion", legio2packagejsonVersion);
-		add(root, "intinoBuilderVersion", intinoBuilderVersion);
+		add(root, "intinoBuilderVersion", InitMojo.konosVersion(legio));
 		add(root, "javaVersion", javaVersion);
 		var generation = GENERATION_PACKAGE.matcher(legio);
 		if (generation.find()) add(root, "generationPackage", generation.group(1));
@@ -314,13 +338,15 @@ public final class ImportMojo extends AbstractMojo {
 		while (matcher.find()) {
 			var dependency = new WebArtifact(matcher.group(1), matcher.group(2), matcher.group(3), matcher.group(4));
 			File jar = resolve(dependency.groupId(), dependency.artifactId(), dependency.version());
-			String directory = dependency.packageName() + "-" + dependency.version();
-			Path target = clientDirectory.resolve(".intino/web-artifacts").resolve(directory);
+			Path target = WebArtifactsMojo.target(clientDirectory, dependency.packageName());
 			unpack(jar.toPath(), target);
-			try { PackageJson.addLocalDependency(clientDirectory.resolve("package.json"), dependency.packageName(), ".intino/web-artifacts/" + directory); }
+			try {
+				PackageJson.addWebArtifact(clientDirectory.resolve("package.json"), dependency);
+				PackageJson.enablePostinstall(clientDirectory, projectDirectory.toPath());
+			}
 			catch (IOException exception) { throw new MojoExecutionException("Cannot add local WebArtifact dependency " + dependency.packageName(), exception); }
 			recordWebArtifact(clientDirectory, dependency);
-			getLog().info("Resolved WebArtifact " + dependency.groupId() + ":" + dependency.artifactId() + ":" + dependency.version() + " as local dependency " + target);
+			getLog().info("Installed WebArtifact " + dependency.groupId() + ":" + dependency.artifactId() + ":" + dependency.version() + " into " + target);
 		}
 	}
 

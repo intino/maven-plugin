@@ -12,13 +12,28 @@ import static org.junit.jupiter.api.Assertions.*;
 
 class ClientPackageTest {
 	@TempDir Path directory;
+	@Test void packageJsonOverridesLegacyCoordinatesAndSupportsScopedNpmNames() throws Exception {
+		Files.writeString(directory.resolve("artifact.legio"), "Artifact(groupId=\"old.group\", version=\"1.0\") old-name");
+		Files.writeString(directory.resolve("package.json"), "{\"name\":\"@example/client\",\"version\":\"3.0.0\",\"maven\":{\"groupId\":\"new.group\",\"artifactId\":\"client-elements\"}}");
+		Path pom = ClientPackage.create(directory, directory.resolve("build"), null);
+		try (var reader = Files.newBufferedReader(pom)) {
+			var model = new MavenXpp3Reader().read(reader);
+			assertEquals("new.group", model.getGroupId()); assertEquals("client-elements", model.getArtifactId()); assertEquals("3.0.0", model.getVersion());
+		}
+	}
+
+	@Test void reportsMissingMavenGroupInsteadOfFallingBackToLegio() throws Exception {
+		Files.writeString(directory.resolve("package.json"), "{\"name\":\"client\",\"version\":\"1.0\"}");
+		Files.writeString(directory.resolve("artifact.legio"), "Artifact(groupId=\"old.group\", version=\"1.0\") client");
+		var error = assertThrows(java.io.IOException.class, () -> ClientPackage.create(directory, directory.resolve("build"), null));
+		assertTrue(error.getMessage().contains("maven.groupId"));
+	}
 	@Test void packagesOnlyClientSourcesWithMavenMetadata() throws Exception {
 		Path client = Files.createDirectories(directory.resolve("client"));
-		Files.writeString(client.resolve("artifact.legio"), "Artifact(groupId=\"com.example\", version=\"2.1.0\") client\nWebImports");
 		for (String folder : new String[]{"src", "gen", "res", "node_modules"}) {
 			Files.createDirectories(client.resolve(folder)); Files.writeString(client.resolve(folder + "/file.txt"), folder);
 		}
-		Files.writeString(client.resolve("package.json"), "{}"); Files.writeString(client.resolve("webpack.config.js"), "configuration");
+		Files.writeString(client.resolve("package.json"), "{\"name\":\"client\",\"version\":\"2.1.0\",\"maven\":{\"groupId\":\"com.example\"}}"); Files.writeString(client.resolve("webpack.config.js"), "configuration");
 		var distribution = new DistributionManagement(); var repository = new DeploymentRepository();
 		repository.setId("example"); repository.setUrl("https://example.org/maven"); distribution.setRepository(repository);
 		Path pom = ClientPackage.create(client, directory.resolve("build/client"), distribution);
