@@ -9,6 +9,31 @@ import static org.junit.jupiter.api.Assertions.*;
 
 class PackageJsonTest {
 	@TempDir Path client;
+	@Test void migratedClientPackagesWithoutLegioAndKeepsItsNpmVersion() throws Exception {
+		Path file = client.resolve("package.json"), legio = client.resolve("artifact.legio");
+		Files.writeString(file, "{\"name\":\"client-elements\",\"version\":\"3.0\",\"dependencies\":{\"ui\":\"file:.intino/web-artifacts/ui-2\"}}");
+		Files.writeString(legio, "Artifact(groupId=\"com.example\", version=\"1.0\") client-elements\nWebArtifact(\"example\", \"ui-elements\", \"1\") ui");
+		PackageJson.migrateLegacyMavenCoordinates(client);
+		PackageJson.migrateLegacyWebArtifacts(client);
+		Files.delete(legio);
+		PackageJson.migrateLegacyMavenCoordinates(client);
+		PackageJson.migrateLegacyWebArtifacts(client);
+		var pom = ClientPackage.create(client, client.resolve("build"), null);
+		try (var reader = Files.newBufferedReader(pom)) {
+			var model = new org.apache.maven.model.io.xpp3.MavenXpp3Reader().read(reader);
+			assertEquals("com.example", model.getGroupId()); assertEquals("3.0", model.getVersion());
+		}
+		assertEquals("2", PackageJson.webArtifacts(file).get(0).version());
+	}
+
+	@Test void existingMavenCoordinatesDoNotReadLegacyConfiguration() throws Exception {
+		Path file = client.resolve("package.json");
+		String json = "{\"maven\":{\"groupId\":\"current.group\",\"artifactId\":\"current-name\"}}";
+		Files.writeString(file, json); Files.writeString(client.resolve("artifact.legio"), "not valid Legio");
+		PackageJson.migrateLegacyMavenCoordinates(client);
+		assertEquals(json, Files.readString(file));
+	}
+
 	@Test void migrationWritesMavenCoordinatesAndPreservesNpmSettings() throws Exception {
 		Path file = client.resolve("package.json");
 		Files.writeString(file, "{\"name\":\"client\",\"version\":\"0\",\"scripts\":{\"build\":\"webpack\"}}");

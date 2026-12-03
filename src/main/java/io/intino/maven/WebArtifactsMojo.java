@@ -77,6 +77,7 @@ public final class WebArtifactsMojo extends AbstractMojo {
 		Path file = client.resolve("package.json");
 		if (!Files.isRegularFile(file)) return;
 		try {
+			PackageJson.migrateLegacyMavenCoordinates(client);
 			PackageJson.migrateLegacyWebArtifacts(client);
 			for (var dependency : PackageJson.webArtifacts(file)) {
 				Artifact artifact = system.createArtifact(dependency.groupId(), dependency.artifactId(), dependency.version(), "jar");

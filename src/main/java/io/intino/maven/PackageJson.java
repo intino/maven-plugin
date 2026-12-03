@@ -23,6 +23,20 @@ final class PackageJson {
 		Files.writeString(file, new GsonBuilder().setPrettyPrinting().create().toJson(root) + "\n");
 	}
 
+	static void migrateLegacyMavenCoordinates(Path client) throws IOException, org.apache.maven.plugin.MojoExecutionException {
+		Path file = client.resolve("package.json");
+		var root = JsonParser.parseString(Files.readString(file)).getAsJsonObject();
+		var maven = root.has("maven") ? root.getAsJsonObject("maven") : new JsonObject();
+		if (maven.has("groupId") && !maven.get("groupId").getAsString().isBlank()) return;
+		Path legio = client.resolve("artifact.legio");
+		if (!Files.isRegularFile(legio)) return;
+		var coordinates = InitMojo.initialModuleModel(Files.readString(legio));
+		maven.addProperty("groupId", coordinates.getGroupId());
+		if (!maven.has("artifactId")) maven.addProperty("artifactId", coordinates.getArtifactId());
+		root.add("maven", maven);
+		Files.writeString(file, new GsonBuilder().setPrettyPrinting().create().toJson(root) + "\n");
+	}
+
 	static void enablePostinstall(Path client, Path server) throws IOException {
 		Path packageFile = client.resolve("package.json");
 		var root = JsonParser.parseString(Files.readString(packageFile)).getAsJsonObject();
