@@ -28,11 +28,47 @@ class ImportMojoTest {
 		try (var reader = java.nio.file.Files.newBufferedReader(pom)) {
 			var model = new org.apache.maven.model.io.xpp3.MavenXpp3Reader().read(reader);
 			org.junit.jupiter.api.Assertions.assertEquals("true", model.getProperties().getProperty("intino.migrated"));
+			org.junit.jupiter.api.Assertions.assertEquals("out/build/server", model.getBuild().getDirectory());
+			org.junit.jupiter.api.Assertions.assertEquals("out/production/server", model.getBuild().getOutputDirectory());
+			org.junit.jupiter.api.Assertions.assertEquals("out/test/server", model.getBuild().getTestOutputDirectory());
 			var goals = model.getBuild().getPlugins().get(0).getExecutions().stream().flatMap(e -> e.getGoals().stream()).toList();
 			org.junit.jupiter.api.Assertions.assertFalse(goals.contains("import"));
 			org.junit.jupiter.api.Assertions.assertTrue(goals.containsAll(java.util.List.of("export", "generate", "package-ui")));
 		}
 		assertThrows(MojoExecutionException.class, mojo::execute);
+	}
+
+	@org.junit.jupiter.params.ParameterizedTest
+	@org.junit.jupiter.params.provider.ValueSource(strings = {"out", "custom output/classes"})
+	void migratedOutputPathsRemainPortableForNestedModules(String output) throws Exception {
+		var project = directory.resolve("project.legio");
+		java.nio.file.Files.writeString(project, "dsl Legio");
+		if (!output.equals("out")) {
+			java.nio.file.Files.createDirectories(directory.resolve(".idea"));
+			java.nio.file.Files.writeString(directory.resolve(".idea/misc.xml"),
+				"<project><component><output url=\"file://$PROJECT_DIR$/" + output + "\" /></component></project>");
+		}
+		var module = java.nio.file.Files.createDirectories(directory.resolve("apps/site"));
+		var pom = module.resolve("pom.xml");
+		java.nio.file.Files.writeString(pom, "<project><modelVersion>4.0.0</modelVersion><groupId>example</groupId><artifactId>site</artifactId><version>1</version><build><directory>/old/workspace/build</directory><outputDirectory>/old/workspace/classes</outputDirectory><testOutputDirectory>/old/workspace/tests</testOutputDirectory></build></project>");
+		var mojo = new ImportMojo();
+		set(mojo, "projectDirectory", directory.toFile());
+		set(mojo, "projectFile", project.toFile());
+		set(mojo, "intinoMavenVersion", "1.0.0");
+		set(mojo, "javaVersion", "21");
+		var method = ImportMojo.class.getDeclaredMethod("configureGeneratedPom", java.nio.file.Path.class, String.class);
+		method.setAccessible(true);
+		method.invoke(mojo, pom, "Dsl(name=\"Konos\", version=\"14.3.9\")");
+		try (var reader = java.nio.file.Files.newBufferedReader(pom)) {
+			var build = new org.apache.maven.model.io.xpp3.MavenXpp3Reader().read(reader).getBuild();
+			org.junit.jupiter.api.Assertions.assertEquals("../../" + output + "/build/site", build.getDirectory());
+			org.junit.jupiter.api.Assertions.assertEquals("../../" + output + "/production/site", build.getOutputDirectory());
+			org.junit.jupiter.api.Assertions.assertEquals("../../" + output + "/test/site", build.getTestOutputDirectory());
+			var relocatedRoot = directory.resolve("relocated/workspace");
+			org.junit.jupiter.api.Assertions.assertEquals(relocatedRoot.resolve(output + "/build/site"),
+				relocatedRoot.resolve("apps/site").resolve(build.getDirectory()).normalize());
+		}
+		org.junit.jupiter.api.Assertions.assertFalse(java.nio.file.Files.readString(pom).contains(directory.toString()));
 	}
 
 	private static void set(ImportMojo mojo, String name, Object value) throws Exception {

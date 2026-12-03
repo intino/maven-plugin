@@ -175,7 +175,7 @@ public final class ImportMojo extends AbstractMojo {
 			model.getProperties().putIfAbsent("maven.compiler.release", javaVersion);
 			configurePluginRepository(model);
 			if (model.getBuild() == null) model.setBuild(new org.apache.maven.model.Build());
-			configureBuildOutput(model.getBuild(), model.getArtifactId());
+			configureBuildOutput(model.getBuild(), model.getArtifactId(), pom.getParent());
 			Plugin plugin = model.getBuild().getPlugins().stream()
 				.filter(candidate -> "io.intino".equals(candidate.getGroupId()) &&
 					("intino-maven-plugin".equals(candidate.getArtifactId()) || "intino-maven".equals(candidate.getArtifactId())))
@@ -237,11 +237,11 @@ public final class ImportMojo extends AbstractMojo {
 		plugin.addExecution(execution);
 	}
 
-	private void configureBuildOutput(org.apache.maven.model.Build build, String artifactId) {
-		Path output = projectOutputDirectory();
-		build.setDirectory(output.resolve("build").resolve(artifactId).toString());
-		build.setOutputDirectory(output.resolve("production").resolve(artifactId).toString());
-		build.setTestOutputDirectory(output.resolve("test").resolve(artifactId).toString());
+	private void configureBuildOutput(org.apache.maven.model.Build build, String artifactId, Path moduleDirectory) {
+		Path output = moduleDirectory.toAbsolutePath().normalize().relativize(projectOutputDirectory().toAbsolutePath().normalize());
+		build.setDirectory(output.resolve("build").resolve(artifactId).toString().replace('\\', '/'));
+		build.setOutputDirectory(output.resolve("production").resolve(artifactId).toString().replace('\\', '/'));
+		build.setTestOutputDirectory(output.resolve("test").resolve(artifactId).toString().replace('\\', '/'));
 	}
 
 	private Path projectOutputDirectory() {
