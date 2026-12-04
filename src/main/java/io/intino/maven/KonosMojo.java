@@ -23,6 +23,10 @@ abstract class KonosMojo extends AbstractMojo {
 	/** Explicit opt-in for compatibility with legacy Legio-managed builds. */
 	@Parameter(defaultValue = "false")
 	private boolean useLegioSettings;
+	@Parameter(property = "intino.auditUi", defaultValue = "true")
+	private boolean auditUi;
+	@Parameter(property = "intino.npmExecutable", defaultValue = "npm")
+	private String npmExecutable;
 	@Parameter(defaultValue = "${project.basedir}", readonly = true)
 	private File projectDirectory;
 	@Parameter(defaultValue = "${project.build.directory}", readonly = true)
@@ -68,6 +72,8 @@ abstract class KonosMojo extends AbstractMojo {
 		Path arguments = argumentsFile == null ? createArgumentsFile(mode) : argumentsFile.toPath();
 		if (!Files.isRegularFile(arguments)) throw new MojoExecutionException("Konos arguments file not found: " + arguments);
 		ToolRunner.run(konos, projectDirectory.toPath(), List.of(arguments.toAbsolutePath().toString(), "true"));
+		if (auditUi && ("Build".equals(mode) || "OnlyElements".equals(mode)))
+			UiAudit.auditClients(projectDirectory.toPath(), sourceDirectory.toPath(), npmExecutable, getLog());
 		return arguments;
 	}
 

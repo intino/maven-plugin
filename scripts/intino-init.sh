@@ -6,12 +6,12 @@ set -euo pipefail
 if [[ "${1:-}" == "--help" || $# -gt 1 ]]; then
   echo "Uso: $0 [directorio-del-proyecto]"
   echo "Crea los POM iniciales; no importa, compila ni publica."
-  echo "INTINO_PLUGIN_VERSION permite elegir la versión del plugin (por defecto: 1.0.0)."
+  echo "INTINO_PLUGIN_VERSION permite elegir la versión del plugin (por defecto: 1.0.1)."
   exit 0
 fi
 command -v mvn >/dev/null || { echo "Se necesita Maven (mvn) en PATH." >&2; exit 1; }
 project_directory=$(cd "${1:-.}" && pwd)
-plugin_version=${INTINO_PLUGIN_VERSION:-1.0.0}
+plugin_version=${INTINO_PLUGIN_VERSION:-1.0.1}
 if [[ ! "$plugin_version" =~ ^[a-zA-Z0-9._-]+$ ]]; then
   echo "Versión del plugin no válida: $plugin_version" >&2
   exit 1

@@ -48,6 +48,8 @@ public class PackageMojo extends AbstractMojo {
 	private String buildScript;
 	@Parameter(property = "intino.forceUiBuild", defaultValue = "false")
 	private boolean forceUiBuild;
+	@Parameter(property = "intino.auditUi", defaultValue = "true")
+	private boolean auditUi;
 
 	@Override public void execute() throws MojoExecutionException {
 		packageClients(true);
@@ -79,6 +81,7 @@ public class PackageMojo extends AbstractMojo {
 		}
 		Path clientOutput = webpackOutputDirectory(client);
 		WebArtifactsMojo.installClient(client, repositorySystem, localRepository, repositories);
+		UiAudit.audit(auditUi, client, npmExecutable, getLog());
 		Path fingerprint = buildDirectory.toPath().resolve("intino/ui").resolve(client.getFileName() + ".sha256");
 		if (forceUiBuild || requiresBuild(client, clientOutput, fingerprint)) {
 			getLog().info("Building client " + client);
