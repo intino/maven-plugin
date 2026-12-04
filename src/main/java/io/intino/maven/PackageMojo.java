@@ -80,6 +80,12 @@ public class PackageMojo extends AbstractMojo {
 			return null;
 		}
 		Path clientOutput = webpackOutputDirectory(client);
+		try {
+			PackageJson.migrateLegacyMavenCoordinates(client);
+			PackageJson.migrateLegacyWebArtifacts(client);
+			DevUiOutput.configure(client, outputDirectory.toPath());
+		} catch (IOException exception) { throw new MojoExecutionException("Cannot migrate client dependencies in " + client, exception); }
+		UiDependencies.install(client, npmExecutable, getLog());
 		WebArtifactsMojo.installClient(client, repositorySystem, localRepository, repositories);
 		UiAudit.audit(auditUi, client, npmExecutable, getLog());
 		Path fingerprint = buildDirectory.toPath().resolve("intino/ui").resolve(client.getFileName() + ".sha256");

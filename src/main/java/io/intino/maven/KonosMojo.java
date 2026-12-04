@@ -72,6 +72,10 @@ abstract class KonosMojo extends AbstractMojo {
 		Path arguments = argumentsFile == null ? createArgumentsFile(mode) : argumentsFile.toPath();
 		if (!Files.isRegularFile(arguments)) throw new MojoExecutionException("Konos arguments file not found: " + arguments);
 		ToolRunner.run(konos, projectDirectory.toPath(), List.of(arguments.toAbsolutePath().toString(), "true"));
+		if ("Build".equals(mode) || "OnlyElements".equals(mode)) {
+			try { DevUiOutput.configureClients(projectDirectory.toPath(), sourceDirectory.toPath(), outputDirectory.toPath()); }
+			catch (IOException exception) { throw new MojoExecutionException("Cannot configure development UI output", exception); }
+		}
 		if (auditUi && ("Build".equals(mode) || "OnlyElements".equals(mode)))
 			UiAudit.auditClients(projectDirectory.toPath(), sourceDirectory.toPath(), npmExecutable, getLog());
 		return arguments;
