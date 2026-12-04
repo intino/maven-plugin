@@ -63,11 +63,12 @@ abstract class KonosMojo extends AbstractMojo {
 	@Component
 	private RepositorySystem repositorySystem;
 
-	final void execute(String mode) throws MojoExecutionException {
+	final Path execute(String mode) throws MojoExecutionException {
 		File konos = resolveBuilder();
 		Path arguments = argumentsFile == null ? createArgumentsFile(mode) : argumentsFile.toPath();
 		if (!Files.isRegularFile(arguments)) throw new MojoExecutionException("Konos arguments file not found: " + arguments);
 		ToolRunner.run(konos, projectDirectory.toPath(), List.of(arguments.toAbsolutePath().toString(), "true"));
+		return arguments;
 	}
 
 	private File resolveBuilder() throws MojoExecutionException {

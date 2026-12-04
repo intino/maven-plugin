@@ -5,12 +5,13 @@ Plugin Maven que sustituye las operaciones del plugin de Intino:
 | Goal | Fase por defecto | Función |
 | --- | --- | --- |
 | `intino:import` | — (migración explícita) | Migra Legio a `pom.xml` y `package.json` y extrae los `WebArtifact`. Después la configuración se mantiene directamente en Maven y npm. |
-| `intino:export` | `generate-sources` | Ejecuta Konos en modo `Export` para generar accessors en `${project.build.directory}/intino/accessors`. |
+| `intino:export` | `generate-sources` | Genera los accessors en `${project.build.directory}/intino/accessors` y ejecuta Maven `package` para construir sus JAR. |
 | `intino:compile` | `compile` | Ejecuta el ciclo Maven hasta `compile`: Konos y la compilación Java. |
 | `intino:compile-ui` | — (manual) | Ejecuta Konos en modo `OnlyElements`: genera únicamente los clientes hermanos declarados por `Service ... as UI`. |
 | `intino:package` | `package` | Ejecuta el ciclo Maven hasta `package`: compila Java, genera la UI y crea el JAR. |
 | `intino:release` | `deploy` | Ejecuta el ciclo Maven completo hasta `deploy` y publica el proyecto Maven actual. |
 | `intino:release-ui` | — (manual) | Empaqueta y publica únicamente los clientes UI en el repositorio configurado en el servidor. |
+| `intino:release-accessors` | — (manual) | Genera, empaqueta y publica los accessors en el repositorio Maven configurado en el servidor. |
 | `intino:validate` | — (manual) | Comprueba el módulo servidor, sus modelos y los clientes UI declarados antes de compilar. |
 | `intino:init` | — (manual) | Crea un POM agregador para módulos servidores Maven ya existentes. |
 
@@ -219,6 +220,28 @@ Después de migrar, edite directamente `pom.xml` para añadir exclusiones, restr
 
 ## Distribución
 
+### Distribuir los accessors
+
+Desde el módulo servidor, genere, empaquete y publique sus accessors con:
+
+```bash
+mvn intino:release-accessors
+```
+
+Desde la raíz de un proyecto con varios módulos:
+
+```bash
+mvn -pl :inventario intino:release-accessors
+```
+
+El goal invoca Konos en modo `Export` y ejecuta Maven `deploy` en cada POM de accessor generado. Ese ciclo compila, prueba, empaqueta, instala localmente y publica cada accessor. Los proyectos y sus JAR se conservan bajo `${project.build.directory}/intino/accessors` (o el `accessorsDirectory` configurado). No publica ni compila el servidor ni construye los clientes web. Los POM agregadores se omiten.
+
+Configure `distributionManagement` en el POM servidor. El goal copia esa configuración a los POM de los accessors y usa las credenciales de `settings.xml` que correspondan a sus identificadores. Las versiones `-SNAPSHOT` usan `snapshotRepository` si existe; las demás usan `repository`. Se reutilizan los repositorios de dependencias y plugins, los archivos de settings personalizados y el repositorio local, igual que en `export`. Puede elegir Maven con `-Dintino.mavenExecutable=/ruta/a/mvn`.
+
+`intino.skipAccessorPackage` solo afecta a `export`: `release-accessors` siempre ejecuta el ciclo necesario para publicar. Si falla un accessor, el goal termina con error; las publicaciones anteriores no se revierten. Si no se generan accessors no se publica ningún artefacto. Los POM antiguos que permanezcan en el directorio de accessors también se procesan; para partir de un destino limpio ejecute `mvn clean intino:release-accessors`.
+
+En IntelliJ aparece en **Maven > Plugins > intino > release-accessors** después de recargar el proyecto Maven.
+
 ### Distribuir las partes cliente
 
 Desde el módulo servidor puede empaquetar y distribuir todos sus clientes UI sin indicar rutas:
@@ -317,6 +340,12 @@ Para un Artifactory privado, use ese mismo `id` en `~/.m2/settings.xml` dentro d
 Konos no acepta un directorio como argumento: acepta un fichero de argumentos. Si no se proporciona `argumentsFile`, el plugin crea `target/intino/export.args` o `target/intino/build.args` con los directorios Maven convencionales. Aporte un fichero propio cuando el DSL requiera propiedades específicas (`dsl`, `level`, dependencias, etc.).
 
 Por defecto, el código generado del servidor se escribe en `gen` (`generatedSourcesDirectory`). Los proyectos de accessors exportados se generan por separado en `${project.build.directory}/intino/accessors`, respetando el directorio de build del POM, incluso cuando está bajo `out`. Puede cambiar su destino con `<accessorsDirectory>` en la configuración del plugin. No añada ese directorio como fuente Java del servidor: cada accessor es un proyecto independiente con su propio POM. Si configura un `argumentsFile`, se pasa sin modificaciones y deberá ajustar su `outputpath` para mantener esta separación. Los directorios de accessors antiguos que ya existan en `gen` no se eliminan automáticamente.
+
+Después de generar los accessors, `intino:export` ejecuta automáticamente `mvn package` en cada POM situado directamente bajo ese destino. Los JAR quedan normalmente en `<accessorsDirectory>/<tipo>#<nombre>-accessor/target/<artifactId>-<version>.jar`; si el POM del accessor configura otro directorio de build, Maven usa ese directorio. El log indica qué accessor se está empaquetando. Esto también ocurre al compilar el servidor cuando `export` está asociado a `generate-sources`.
+
+El empaquetado reutiliza los archivos de settings de la sesión (`-s`, `-gs`), su repositorio local y su modo offline. Los repositorios de dependencias y plugins del servidor se incorporan a los POM de los accessors sin reemplazar los que ya declaren con el mismo identificador. Se requiere Maven en PATH; puede elegir otro ejecutable con `-Dintino.mavenExecutable=/ruta/a/mvn`. No instala ni publica los accessors en Artifactory: genera los JAR locales. Un fallo de empaquetado hace fallar `export`. Para generar solo las fuentes como antes, use `mvn intino:export -Dintino.skipAccessorPackage=true`.
+
+Con un `argumentsFile` personalizado, el empaquetado toma su `outputpath`, que debe ser una ruta absoluta. Si Konos no produce proyectos de accessors, el goal termina sin ejecutar Maven adicional. Los proyectos antiguos que permanezcan bajo ese destino también se empaquetan; puede usar `mvn clean` para empezar desde un directorio de build limpio.
 
 Durante `import`, el plugin conserva el valor de `Builder(generationPackage="...")` y las declaraciones `Parameter("...")` del `.legio`. Konos genera en el paquete del artefacto más ese sufijo: por ejemplo, `com.example.catalogo` y `generationPackage="box"` producen `com.example.catalogo.box`. Si no existe ese ajuste, el sufijo por defecto es `konos`. Se pueden sobrescribir con `generationPackage` y `moduleParameters` (lista separada por `;`).
 
