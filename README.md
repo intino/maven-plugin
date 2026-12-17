@@ -63,6 +63,7 @@ Cree este `pom.xml` en la raíz del proyecto, junto a `project.legio`, y adapte 
       <id>intino-maven</id>
       <url>https://artifactory.intino.io/artifactory/release-libraries</url>
     </pluginRepository>
+      
   </pluginRepositories>
   <build>
     <plugins>
