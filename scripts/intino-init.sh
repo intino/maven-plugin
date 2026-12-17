@@ -1,17 +1,30 @@
 #!/usr/bin/env bash
-# Creates initial Maven POMs only. Existing project files are preserved.
+# Initializes Maven POMs and imports legacy modules, preserving migrated modules.
 # Download: https://raw.githubusercontent.com/intino/maven-plugin/master/scripts/intino-init.sh
 set -euo pipefail
 
-if [[ "${1:-}" == "--help" || $# -gt 1 ]]; then
-  echo "Uso: $0 [directorio-del-proyecto]"
-  echo "Crea los POM iniciales; no importa, compila ni publica."
+usage() {
+  echo "Uso: $0 [--pom-only] [directorio-del-proyecto]"
+  echo "Inicializa los POM e importa los módulos pendientes; omite los ya migrados."
+  echo "--pom-only crea únicamente los POM iniciales, sin importar."
+  echo "No compila ni publica el proyecto."
   echo "Por defecto consulta la última release del plugin en Artifactory Intino."
   echo "INTINO_PLUGIN_VERSION permite fijar una versión y omitir esa consulta."
-  exit 0
-fi
+}
+pom_only=false
+project_argument=''
+for argument in "$@"; do
+  case "$argument" in
+    --help|-h) usage; exit 0 ;;
+    --pom-only) pom_only=true ;;
+    -*) echo "Opción desconocida: $argument" >&2; usage >&2; exit 1 ;;
+    *)
+      if [[ -n "$project_argument" ]]; then usage >&2; exit 1; fi
+      project_argument=$argument ;;
+  esac
+done
 command -v mvn >/dev/null || { echo "Se necesita Maven (mvn) en PATH." >&2; exit 1; }
-project_directory=$(cd "${1:-.}" && pwd)
+project_directory=$(cd "${project_argument:-.}" && pwd)
 plugin_version=${INTINO_PLUGIN_VERSION:-}
 if [[ -z "$plugin_version" ]]; then
   command -v curl >/dev/null || { echo "Se necesita curl para consultar la última release; alternativamente defina INTINO_PLUGIN_VERSION." >&2; exit 1; }
@@ -55,4 +68,15 @@ EOF
 mvn -N -f "$bootstrap_directory/pom.xml" \
   "io.intino:intino-maven-plugin:$plugin_version:init" \
   "-Dintino.directory=$project_directory"
-echo "POM iniciales preparados en $project_directory. No se ha ejecutado import ni compilación."
+if [[ "$pom_only" == true ]]; then
+  echo "POM iniciales preparados en $project_directory. Para completar la migración, ejecute de nuevo este script sin --pom-only."
+  exit 0
+fi
+echo "Importando módulos pendientes en $project_directory..."
+if ! (cd "$project_directory" && mvn -f "$project_directory/pom.xml" \
+  "io.intino:intino-maven-plugin:$plugin_version:import" \
+  -Dintino.skipMigrated=true); then
+  echo "La importación no se ha completado. Revise el módulo indicado por Maven y vuelva a ejecutar este script; se omitirán los módulos ya migrados." >&2
+  exit 1
+fi
+echo "Proyecto preparado en $project_directory. Ya puede ejecutar mvn compile o mvn package desde esa carpeta."

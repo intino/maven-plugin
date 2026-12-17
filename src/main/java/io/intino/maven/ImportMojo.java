@@ -54,6 +54,9 @@ public final class ImportMojo extends AbstractMojo {
 	private String packaging;
 	@Parameter(property = "intino.forceImport", defaultValue = "false")
 	private boolean forceImport;
+	/** Used by initialization to resume migration without overwriting migrated modules. */
+	@Parameter(property = "intino.skipMigrated", defaultValue = "false")
+	private boolean skipMigrated;
 	@Parameter(defaultValue = "${project.build.directory}", readonly = true)
 	private File buildDirectory;
 	@Parameter(defaultValue = "${project.basedir}/../project.legio")
@@ -92,8 +95,13 @@ public final class ImportMojo extends AbstractMojo {
 		Path pom = projectDirectory == null ? null : projectDirectory.toPath().resolve("pom.xml");
 		if (pom != null && Files.isRegularFile(pom) && !forceImport) {
 			try (var reader = Files.newBufferedReader(pom)) {
-				if ("true".equals(new MavenXpp3Reader().read(reader).getProperties().getProperty("intino.migrated")))
+				if ("true".equals(new MavenXpp3Reader().read(reader).getProperties().getProperty("intino.migrated"))) {
+					if (skipMigrated) {
+						getLog().info("Módulo ya migrado; se conserva " + pom);
+						return;
+					}
 					throw new MojoExecutionException("This module is already migrated. Edit pom.xml directly; use -Dintino.forceImport=true only to regenerate from Legio intentionally.");
+				}
 			} catch (MojoExecutionException exception) { throw exception; }
 			catch (Exception exception) { throw new MojoExecutionException("Cannot inspect migration status in " + pom, exception); }
 		}
@@ -104,6 +112,16 @@ public final class ImportMojo extends AbstractMojo {
 			if (Files.isDirectory(client)) scan(client);
 			else getLog().info("No client module found at " + client + "; skipping client import");
 		}
+		if (Files.isRegularFile(projectDirectory.toPath().resolve("artifact.legio"))) markMigrated(pom);
+	}
+
+	private void markMigrated(Path pom) throws MojoExecutionException {
+		try {
+			org.apache.maven.model.Model model;
+			try (var reader = Files.newBufferedReader(pom)) { model = new MavenXpp3Reader().read(reader); }
+			model.getProperties().setProperty("intino.migrated", "true");
+			try (var writer = Files.newBufferedWriter(pom)) { new MavenXpp3Writer().write(writer, model); }
+		} catch (Exception exception) { throw new MojoExecutionException("Cannot mark migration complete in " + pom, exception); }
 	}
 
 	private static void requireVersion(String name, String value) throws MojoExecutionException {
@@ -191,7 +209,7 @@ public final class ImportMojo extends AbstractMojo {
 				plugin.addExecution(execution);
 			}
 			ensurePackageExecution(plugin);
-			model.getProperties().setProperty("intino.migrated", "true");
+			model.getProperties().remove("intino.migrated");
 			for (Path mainTest : RunConfigurationTests.create(model, legio, pom.getParent()))
 				getLog().info("Creado lanzador de configuración: " + mainTest);
 			try (Writer output = Files.newBufferedWriter(pom)) { new MavenXpp3Writer().write(output, model); }
