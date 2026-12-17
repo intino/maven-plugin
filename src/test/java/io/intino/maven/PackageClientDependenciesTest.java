@@ -43,8 +43,7 @@ class PackageClientDependenciesTest {
 			  [ "$2" = build ]
 			  [ -f dependencies-installed ]
 			  grep -qx restored node_modules/ui/asset.txt
-			  mkdir -p dist
-			  echo bundle > dist/app.js
+			  node -e 'const fs=require("fs"),p=require("path"),out=require("./webpack.config.js").output.path;fs.mkdirSync(out,{recursive:true});fs.writeFileSync(p.join(out,"app.js"),"bundle"+String.fromCharCode(10));' 
 			  ;;
 			 *) exit 99;;
 			esac
@@ -69,7 +68,7 @@ class PackageClientDependenciesTest {
 		set(mojo, "npmExecutable", npm.toString()); set(mojo, "buildScript", "build");
 		assertFalse(Files.exists(client.resolve("node_modules")));
 		mojo.execute();
-		assertEquals("bundle\n", Files.readString(server.resolve("classes/www/dist/app.js")));
+		assertEquals("bundle\n", Files.readString(server.resolve("classes/www/client-elements/app.js")));
 		Path jar = server.resolve("build/intino/clients/client-elements/target/client-elements-1.jar");
 		try (var archive = new JarFile(jar.toFile())) { assertNotNull(archive.getJarEntry("META-INF/maven/example/client-elements/pom.properties")); }
 	}
