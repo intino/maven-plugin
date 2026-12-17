@@ -43,7 +43,7 @@ class PackageClientDependenciesTest {
 			  [ "$2" = build ]
 			  [ -f dependencies-installed ]
 			  grep -qx restored node_modules/ui/asset.txt
-			  node -e 'const fs=require("fs"),p=require("path"),out=require("./webpack.config.js").output.path;fs.mkdirSync(out,{recursive:true});fs.writeFileSync(p.join(out,"app.js"),"bundle"+String.fromCharCode(10));' 
+			  node -e 'const fs=require("fs"),p=require("path"),out=require("./webpack.config.js").output.path;fs.mkdirSync(out,{recursive:true});fs.writeFileSync(p.join(out,"app.js"),"bundle"+String.fromCharCode(10));'
 			  ;;
 			 *) exit 99;;
 			esac
