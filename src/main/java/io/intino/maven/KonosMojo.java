@@ -8,6 +8,7 @@ import org.apache.maven.plugin.MojoExecutionException;
 import org.apache.maven.plugins.annotations.Component;
 import org.apache.maven.plugins.annotations.Parameter;
 import org.apache.maven.repository.RepositorySystem;
+import org.apache.maven.project.MavenProject;
 
 import java.io.File;
 import java.io.IOException;
@@ -27,6 +28,12 @@ abstract class KonosMojo extends AbstractMojo {
 	private boolean auditUi;
 	@Parameter(property = "intino.npmExecutable", defaultValue = "npm")
 	private String npmExecutable;
+	@Parameter(property = "intino.incremental", defaultValue = "true")
+	private boolean incremental;
+	@Parameter(property = "intino.forceGeneration", defaultValue = "false")
+	private boolean forceGeneration;
+	@Parameter(defaultValue = "${project}", readonly = true, required = true)
+	private MavenProject project;
 	@Parameter(defaultValue = "${project.basedir}", readonly = true)
 	private File projectDirectory;
 	@Parameter(defaultValue = "${project.build.directory}", readonly = true)
@@ -71,14 +78,53 @@ abstract class KonosMojo extends AbstractMojo {
 		File konos = resolveBuilder();
 		Path arguments = argumentsFile == null ? createArgumentsFile(mode) : argumentsFile.toPath();
 		if (!Files.isRegularFile(arguments)) throw new MojoExecutionException("Konos arguments file not found: " + arguments);
-		ToolRunner.run(konos, projectDirectory.toPath(), List.of(arguments.toAbsolutePath().toString(), "true"));
-		if ("Build".equals(mode) || "OnlyElements".equals(mode)) {
-			try { DevUiOutput.configureClients(projectDirectory.toPath(), sourceDirectory.toPath(), outputDirectory.toPath()); }
-			catch (IOException exception) { throw new MojoExecutionException("Cannot configure development UI output", exception); }
-		}
+		try { generateIncrementally(mode, konos.toPath(), arguments); }
+		catch (IOException exception) { throw new MojoExecutionException("Cannot maintain incremental Konos state", exception); }
 		if (auditUi && ("Build".equals(mode) || "OnlyElements".equals(mode)))
 			UiAudit.auditClients(projectDirectory.toPath(), sourceDirectory.toPath(), npmExecutable, getLog());
 		return arguments;
+	}
+
+	private void generateIncrementally(String mode, Path builder, Path arguments) throws IOException, MojoExecutionException {
+		var inputs = new ArrayList<Path>();
+		inputs.add(builder); inputs.add(arguments); inputs.add(sourceDirectory.toPath());
+		inputs.add(projectDirectory.toPath().resolve("pom.xml"));
+		if (resourcesDirectory != null) inputs.add(resourcesDirectory.toPath());
+		var lines = Files.readAllLines(arguments);
+		int separator = lines.indexOf("");
+		for (String line : lines.subList(0, separator < 0 ? 0 : separator)) {
+			int flag = line.lastIndexOf('#');
+			inputs.add(projectDirectory.toPath().resolve(flag < 0 ? line : line.substring(0, flag)));
+		}
+		var outputs = new ArrayList<Path>();
+		if (!"OnlyElements".equals(mode)) {
+			int output = lines.indexOf("outputpath");
+			if (output < 0 || output + 1 >= lines.size()) throw new MojoExecutionException("Missing outputpath in " + arguments);
+			outputs.add(projectDirectory.toPath().resolve(lines.get(output + 1)));
+		}
+		if (!"Export".equals(mode) && Files.isDirectory(sourceDirectory.toPath())) try (var files = Files.walk(sourceDirectory.toPath())) {
+			var services = files.filter(path -> path.toString().endsWith(".tara") || path.toString().endsWith(".konos"))
+				.flatMap(path -> ImportMojo.servicesIn(path).stream()).distinct().toList();
+			for (String service : services) {
+				Path client = projectDirectory.toPath().resolveSibling(ImportMojo.kebabCase(service));
+				inputs.add(client.resolve("src")); inputs.add(client.resolve("res"));
+				inputs.add(client.resolve("package.json")); inputs.add(client.resolve("webpack.config.js"));
+				outputs.add(client.resolve("gen"));
+			}
+		}
+		var configuration = new java.io.StringWriter();
+		new org.apache.maven.model.io.xpp3.MavenXpp3Writer().write(configuration, project.getModel());
+		for (Artifact dependency : project.getArtifacts().stream().sorted(java.util.Comparator.comparing(Artifact::getId)).toList()) {
+			configuration.append('\n').append(dependency.getId());
+			if (dependency.getFile() != null) inputs.add(dependency.getFile().toPath());
+		}
+		boolean generated = GenerationCache.run(buildDirectory.toPath().resolve("intino/generation/" + mode.toLowerCase(java.util.Locale.ROOT) + ".json"),
+			inputs, outputs, mode + "\n" + configuration, forceGeneration || !incremental, () -> {
+				ToolRunner.run(builder.toFile(), projectDirectory.toPath(), List.of(arguments.toAbsolutePath().toString(), "true"));
+				if ("Build".equals(mode) || "OnlyElements".equals(mode))
+					DevUiOutput.configureClients(projectDirectory.toPath(), sourceDirectory.toPath(), outputDirectory.toPath());
+			});
+		getLog().info(generated ? "Generación Konos completada: " + mode : "Konos " + mode + " actualizado: se omite la generación (sin cambios)");
 	}
 
 	private File resolveBuilder() throws MojoExecutionException {
@@ -116,6 +162,7 @@ abstract class KonosMojo extends AbstractMojo {
 			var values = new ArrayList<String>();
 			try (var files = Files.walk(sourceDirectory.toPath())) {
 				files.filter(path -> path.toString().endsWith(".konos") || path.toString().endsWith(".tara"))
+					.sorted()
 					.forEach(path -> values.add(path.toAbsolutePath() + "#true"));
 			}
 			Path intinoProject = intinoProjectDirectory();

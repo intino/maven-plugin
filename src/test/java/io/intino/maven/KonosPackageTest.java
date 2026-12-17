@@ -8,6 +8,44 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 
 class KonosPackageTest {
     @TempDir Path directory;
+	@Test void incrementalGoalInvokesBuilderOnlyForChangedOrForcedInputs() throws Exception {
+		Path source = Files.createDirectories(directory.resolve("src"));
+		Path model = source.resolve("Model.tara"); Files.writeString(model, "model v1");
+		Path gen = Files.createDirectories(directory.resolve("gen"));
+		Path arguments = directory.resolve("build.args"); Files.writeString(arguments, model + "#true\n\noutputpath\n" + gen + "\n");
+		Path fake = directory.resolve("FakeBuilder.java");
+		Files.writeString(fake, """
+			public class FakeBuilder {
+			  public static void main(String[] args) throws Exception {
+			    var lines = java.nio.file.Files.readAllLines(java.nio.file.Path.of(args[0]));
+			    var gen = java.nio.file.Path.of(lines.get(lines.indexOf("outputpath") + 1));
+			    java.nio.file.Files.writeString(gen.resolve("Main.java"), "class Main {}");
+			    java.nio.file.Files.writeString(gen.resolve("runs.txt"), "run\\n", java.nio.file.StandardOpenOption.CREATE, java.nio.file.StandardOpenOption.APPEND);
+			  }
+			}
+			""");
+		assertEquals(0, javax.tools.ToolProvider.getSystemJavaCompiler().run(null, null, null, fake.toString()));
+		Path builder = directory.resolve("builder.jar");
+		var manifest = new java.util.jar.Manifest(); manifest.getMainAttributes().putValue("Manifest-Version", "1.0"); manifest.getMainAttributes().putValue("Main-Class", "FakeBuilder");
+		try (var jar = new java.util.jar.JarOutputStream(Files.newOutputStream(builder), manifest)) {
+			jar.putNextEntry(new java.util.jar.JarEntry("FakeBuilder.class")); jar.write(Files.readAllBytes(directory.resolve("FakeBuilder.class"))); jar.closeEntry();
+		}
+		var mojo = new CompileMojo();
+		set(mojo, "projectDirectory", directory.toFile()); set(mojo, "sourceDirectory", source.toFile());
+		set(mojo, "buildDirectory", directory.resolve("target").toFile()); set(mojo, "outputDirectory", directory.resolve("classes").toFile());
+		set(mojo, "incremental", true);
+		set(mojo, "project", new org.apache.maven.project.MavenProject(new org.apache.maven.model.Model()));
+		var method = KonosMojo.class.getDeclaredMethod("generateIncrementally", String.class, Path.class, Path.class); method.setAccessible(true);
+		method.invoke(mojo, "Build", builder, arguments);
+		var time = Files.getLastModifiedTime(gen.resolve("Main.java"));
+		method.invoke(mojo, "Build", builder, arguments);
+		assertEquals(1, Files.readAllLines(gen.resolve("runs.txt")).size());
+		Files.writeString(model, "model v2"); method.invoke(mojo, "Build", builder, arguments);
+		assertEquals(2, Files.readAllLines(gen.resolve("runs.txt")).size());
+		assertEquals(time, Files.getLastModifiedTime(gen.resolve("Main.java")));
+		set(mojo, "forceGeneration", true); method.invoke(mojo, "Build", builder, arguments);
+		assertEquals(3, Files.readAllLines(gen.resolve("runs.txt")).size());
+	}
     @Test void qualifiedGenerationPackageIsUsedWithoutAppendingItToTheUiDirectory() throws Exception {
         var mojo = new CompileMojo();
         set(mojo, "generationPackage", "io.quassar.site.box");
