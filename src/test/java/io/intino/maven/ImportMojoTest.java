@@ -27,7 +27,7 @@ class ImportMojoTest {
 		method.setAccessible(true); method.invoke(mojo, pom, "Dsl(name=\"Konos\", version=\"14.2.2\")");
 		try (var reader = java.nio.file.Files.newBufferedReader(pom)) {
 			var model = new org.apache.maven.model.io.xpp3.MavenXpp3Reader().read(reader);
-			org.junit.jupiter.api.Assertions.assertEquals("true", model.getProperties().getProperty("intino.migrated"));
+			org.junit.jupiter.api.Assertions.assertNull(model.getProperties().getProperty("intino.migrated"));
 			org.junit.jupiter.api.Assertions.assertEquals("out/build/server", model.getBuild().getDirectory());
 			org.junit.jupiter.api.Assertions.assertEquals("out/production/server", model.getBuild().getOutputDirectory());
 			org.junit.jupiter.api.Assertions.assertEquals("out/test/server", model.getBuild().getTestOutputDirectory());
@@ -35,7 +35,34 @@ class ImportMojoTest {
 			org.junit.jupiter.api.Assertions.assertFalse(goals.contains("import"));
 			org.junit.jupiter.api.Assertions.assertTrue(goals.containsAll(java.util.List.of("export", "generate", "package-ui")));
 		}
+		var complete = ImportMojo.class.getDeclaredMethod("markMigrated", java.nio.file.Path.class);
+		complete.setAccessible(true); complete.invoke(mojo, pom);
 		assertThrows(MojoExecutionException.class, mojo::execute);
+	}
+
+	@Test void initializationSkipsMigratedModulesWithoutRequiringLegioOrConverters() throws Exception {
+		var pom = directory.resolve("pom.xml");
+		String content = "<project><properties><intino.migrated>true</intino.migrated></properties></project>";
+		java.nio.file.Files.writeString(pom, content);
+		var mojo = new ImportMojo();
+		set(mojo, "projectDirectory", directory.toFile());
+		set(mojo, "skipMigrated", true);
+		assertDoesNotThrow(mojo::execute);
+		org.junit.jupiter.api.Assertions.assertEquals(content, java.nio.file.Files.readString(pom));
+	}
+
+	@Test void failedClientDiscoveryDoesNotMarkMigrationComplete() throws Exception {
+		var pom = directory.resolve("pom.xml");
+		String content = "<project><modelVersion>4.0.0</modelVersion></project>";
+		java.nio.file.Files.writeString(pom, content);
+		var mojo = new ImportMojo();
+		set(mojo, "projectDirectory", directory.toFile());
+		set(mojo, "legio2mavenVersion", "1");
+		set(mojo, "legio2packagejsonVersion", "1");
+		set(mojo, "skipMigrated", true);
+		var failure = assertThrows(MojoExecutionException.class, mojo::execute);
+		org.junit.jupiter.api.Assertions.assertTrue(failure.getMessage().contains("Cannot inspect UI services"));
+		org.junit.jupiter.api.Assertions.assertEquals(content, java.nio.file.Files.readString(pom));
 	}
 
 	@org.junit.jupiter.params.ParameterizedTest

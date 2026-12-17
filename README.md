@@ -19,7 +19,7 @@ Plugin Maven que sustituye las operaciones del plugin de Intino:
 
 ## Varios módulos servidores
 
-### Crear los POM iniciales con un script
+### Inicializar y migrar el proyecto con un script
 
 Desde la raíz de su proyecto puede descargar el script de GitHub y ejecutarlo sin clonar este repositorio:
 
@@ -27,17 +27,39 @@ Desde la raíz de su proyecto puede descargar el script de GitHub y ejecutarlo s
 curl -fL https://raw.githubusercontent.com/intino/maven-plugin/master/scripts/intino-init.sh -o intino-init.sh && bash intino-init.sh
 ```
 
-El comando descarga `intino-init.sh` en el directorio actual y prepara los POM de ese proyecto. Para indicar otra carpeta, use `bash intino-init.sh /ruta/a/mi-proyecto`. También puede ejecutar el script desde una copia local del repositorio:
+El comando descarga `intino-init.sh` en el directorio actual y prepara el proyecto para trabajar con Maven. No necesita declarar el plugin ni ejecutar `import` después: el script crea los POM iniciales y, en una segunda ejecución de Maven, importa los módulos pendientes con sus dependencias y sus clientes UI. Para indicar otra carpeta, use `bash intino-init.sh /ruta/a/mi-proyecto`. También puede ejecutar el script desde una copia local del repositorio:
 
 ```bash
 bash /ruta/a/intino-maven-plugin/scripts/intino-init.sh /ruta/a/mi-proyecto
 ```
 
-También puede copiar `scripts/intino-init.sh` al proyecto y ejecutarlo allí con `bash intino-init.sh`. Solo crea los POM iniciales: no ejecuta `import`, npm, compilación ni publicación. Conserva los POM existentes. Si falta el POM raíz, detecta los módulos servidores hijos; si existe, usa su lista `<modules>`. Los clientes con `WebImports` no se incluyen como módulos Maven.
+También puede copiar `scripts/intino-init.sh` al proyecto y ejecutarlo allí con `bash intino-init.sh`. Si falta el POM raíz, detecta los módulos servidores hijos; si existe, usa su lista `<modules>`. Los clientes con `WebImports` no se incluyen como módulos Maven: se importan desde sus servidores, según los `Service ... as UI`. Los servidores sin cliente también se migran.
+
+La inicialización conserva los POM existentes. La importación sustituye los POM provisionales de los módulos pendientes por su configuración migrada desde Legio y genera los `package.json` clientes y sus WebArtifacts. Los módulos con `<intino.migrated>true</intino.migrated>` se omiten, conservando las modificaciones hechas en Maven y npm. El script usa `intino:import -Dintino.skipMigrated=true`; no fuerza ninguna reimportación.
+
+Si una importación falla, Maven indica el módulo que ha fallado y el script termina con error. Corrija la causa y vuelva a ejecutar el mismo comando: se omiten los módulos completados y se reintentan los pendientes. Un servidor se marca como migrado solo después de importar también sus clientes. Los archivos de un módulo pendiente pueden haber quedado parcialmente generados y se regenerarán al reintentarlo. Se conservan los `.legio` como referencia.
+
+Cuando termina correctamente, puede ejecutar desde la raíz:
+
+```bash
+mvn compile
+# o bien
+mvn package
+```
+
+Para crear únicamente los POM iniciales, sin importar dependencias ni clientes, use:
+
+```bash
+bash intino-init.sh --pom-only
+# También admite un directorio de destino:
+bash intino-init.sh --pom-only /ruta/a/mi-proyecto
+```
+
+Después, ejecute de nuevo el script sin `--pom-only` para completar la migración. El script no compila ni publica el proyecto en ninguno de los dos modos.
 
 El script configura automáticamente el repositorio de plugins mediante un POM temporal y usa `intino:init` para leer la versión de Konos de cada `artifact.legio`. Por defecto consulta `maven-metadata.xml` de Artifactory Intino y utiliza la versión anunciada en `<release>`; muestra en consola la versión elegida y no selecciona snapshots automáticamente. Requiere Bash, Maven, Java y curl para esa consulta.
 
-Puede fijar una versión con `INTINO_PLUGIN_VERSION=1.0.3 bash intino-init.sh`. Con esa variable no consulta los metadatos ni requiere curl, lo que permite usar una versión instalada localmente. La versión seleccionada debe incluir el goal `init`. Si la consulta falla o no anuncia una release válida, el script termina con un mensaje y no genera POM: no recurre silenciosamente a una versión fija. La consulta tiene un límite de 30 segundos. Esto selecciona la versión para la inicialización, no actualiza la de los POM existentes, que se conservan.
+Puede fijar una versión con `INTINO_PLUGIN_VERSION=1.0.5 bash intino-init.sh`. Con esa variable no consulta los metadatos ni requiere curl, lo que permite usar una versión instalada localmente. La versión seleccionada debe incluir el goal `init` y, para el modo completo, la opción `intino.skipMigrated` de `import` (disponible desde 1.0.5). Si la consulta falla o no anuncia una release válida, el script termina con un mensaje y no genera POM: no recurre silenciosamente a una versión fija. La consulta tiene un límite de 30 segundos. La versión elegida se usa para los goals de inicialización e importación; no actualiza el plugin de los módulos ya migrados.
 
 ### Configuración manual alternativa
 
@@ -63,13 +85,14 @@ Cree este `pom.xml` en la raíz del proyecto, junto a `project.legio`, y adapte 
       <id>intino-maven</id>
       <url>https://artifactory.intino.io/artifactory/release-libraries</url>
     </pluginRepository>
+      
   </pluginRepositories>
   <build>
     <plugins>
       <plugin>
         <groupId>io.intino</groupId>
         <artifactId>intino-maven-plugin</artifactId>
-        <version>1.0.3</version>
+        <version>1.0.5</version>
         <inherited>false</inherited>
       </plugin>
     </plugins>
@@ -103,7 +126,7 @@ Tras crear o cambiar los POM durante una migración, ejecute `mvn -pl :inventari
 Si los POM de los módulos ya existen y falta únicamente el agregador en la raíz, puede crearlo sin POM previo mediante la coordenada completa del plugin:
 
 ```bash
-mvn io.intino:intino-maven-plugin:1.0.3:init
+mvn io.intino:intino-maven-plugin:1.0.5:init
 ```
 
 Si no existe POM raíz, detecta los servidores hijos con `artifact.legio` y crea el agregador y los POM iniciales que falten. Si ya existe un POM raíz con `<modules>`, lee esa lista y conserva el agregador y todos los POM existentes. Excluye los artefactos cliente con `WebImports`.
@@ -127,7 +150,7 @@ mvn -pl :inventario intino:compile
 mvn package
 ```
 
-Si aparece `No plugin found for prefix 'intino'`, compruebe que el POM raíz contiene tanto la declaración del plugin como `pluginRepositories`, tal y como muestra el ejemplo. También puede invocar `mvn -N io.intino:intino-maven-plugin:1.0.3:init` para evitar la búsqueda por prefijo; esta alternativa sigue necesitando que el plugin esté instalado localmente o disponible en un repositorio de plugins configurado.
+Si aparece `No plugin found for prefix 'intino'`, compruebe que el POM raíz contiene tanto la declaración del plugin como `pluginRepositories`, tal y como muestra el ejemplo. También puede invocar `mvn -N io.intino:intino-maven-plugin:1.0.5:init` para evitar la búsqueda por prefijo; esta alternativa sigue necesitando que el plugin esté instalado localmente o disponible en un repositorio de plugins configurado.
 
 Los POM iniciales sirven para ejecutar `import`; las coordenadas y la configuración definitivas se generan desde Legio en la importación. Para usar `init` sin ningún POM, el plugin debe estar instalado localmente o disponible mediante un repositorio de plugins configurado en `settings.xml`.
 
@@ -152,7 +175,7 @@ Después de migrar, `pom.xml` es la fuente de verdad. Cambie la versión de Kono
 <plugin>
   <groupId>io.intino</groupId>
   <artifactId>intino-maven-plugin</artifactId>
-  <version>1.0.3</version>
+  <version>1.0.5</version>
   <configuration>
     <legio2mavenVersion>1.2.6</legio2mavenVersion>
     <legio2packagejsonVersion>1.3.5</legio2packagejsonVersion>
@@ -192,7 +215,7 @@ Maven necesita un `pom.xml` para poder ejecutar un plugin. Si el proyecto todav�
   <build><plugins><plugin>
     <groupId>io.intino</groupId>
     <artifactId>intino-maven-plugin</artifactId>
-    <version>1.0.3</version>
+    <version>1.0.5</version>
     <configuration>
       <legio2mavenVersion>1.2.6</legio2mavenVersion>
       <legio2packagejsonVersion>1.3.5</legio2packagejsonVersion>
@@ -204,7 +227,7 @@ Maven necesita un `pom.xml` para poder ejecutar un plugin. Si el proyecto todav�
 
 Instale antes el plugin localmente (`cd intino-maven-plugin && mvn install`) o publique una versión en su repositorio Maven. Después ejecute `mvn intino:import`. El conversor reemplaza el POM temporal por el POM migrado, conserva los `.legio` como referencia y mantiene la versión del plugin usada para migrar. Revise los cambios en Git y continúe con `mvn compile` o `mvn package`. A partir de ahí edite directamente `pom.xml` y `package.json`.
 
-El POM migrado contiene `<intino.migrated>true</intino.migrated>`. Una nueva importación manual de ese módulo se rechaza para proteger sus ediciones. Solo si desea regenerarlo intencionadamente desde Legio use `mvn intino:import -Dintino.forceImport=true`, tras guardar sus cambios en Git: esta operación vuelve a generar los archivos y puede sobrescribir sus personalizaciones.
+El POM migrado contiene `<intino.migrated>true</intino.migrated>`, que se guarda después de completar la importación del servidor y sus clientes. Una nueva importación manual de ese módulo se rechaza para proteger sus ediciones. Para importar únicamente los módulos pendientes use `mvn intino:import -Dintino.skipMigrated=true`, como hace el script de inicialización. Solo si desea regenerarlo intencionadamente desde Legio use `mvn intino:import -Dintino.forceImport=true`, tras guardar sus cambios en Git: esta operación vuelve a generar los archivos y puede sobrescribir sus personalizaciones. La opción de forzar tiene prioridad sobre la de omitir.
 
 Durante la migración se crea una clase Java ejecutable por cada `RunConfiguration` de Legio: `local` genera `MainTestLocal`, y `local-mysql`, `MainTestLocalMysql`. Se guardan en el directorio de tests configurado en Maven (por defecto `test`), dentro del paquete del `mainClass` del JAR. Cada lanzador llama a ese `Main` con los `Argument("clave", "valor")` convertidos en argumentos `clave=valor`; las líneas comentadas se ignoran. Si se pasan argumentos al lanzador, sustituyen a los valores predeterminados.
 
@@ -353,6 +376,36 @@ Durante `import`, el plugin conserva el valor de `Builder(generationPackage="...
 
 El plugin localiza la raíz del proyecto Intino subiendo desde el módulo hasta encontrar `.intino` o `project.legio`; pasa `<raíz>/.intino` a Konos mediante `intino.project.path`, de modo que la caché queda por módulo en `.intino/Konos/<artifactId>` y nunca deja un directorio `konos` dentro del módulo. El importador toma el output del proyecto configurado por IntelliJ (`.idea/misc.xml`) o, si no existe, `<raíz>/out`, y genera el POM con `out/build/<módulo>`, `out/production/<módulo>` y `out/test/<módulo>`. Estas rutas se escriben relativas al directorio de cada POM, para conservar el mismo layout al mover el proyecto a otro equipo o al servidor de CI. Las clases compiladas se escriben en ese `outputDirectory`; no se fuerza `target/classes`.
 
+## Generación incremental de Konos
+
+La generación es incremental por defecto (`incremental=true`). Cada módulo guarda una caché independiente para `generate` (`Build`), `compile-ui` (`OnlyElements`) y `export` (`Export`) en `${project.build.directory}/intino/generation/`. Cuando las entradas y salidas coinciden, el plugin muestra `se omite la generación (sin cambios)` y no invoca Konos.
+
+La huella SHA-256 incluye el contenido de los modelos y fuentes del módulo, recursos, argumentos de Konos, configuración Maven, JAR del builder y artefactos de las dependencias de compilación. Para la generación UI también incluye las fuentes, recursos, `package.json` y Webpack de los clientes detectados. No depende únicamente de fechas: reescribir un archivo con contenido idéntico no invalida la caché. Los directorios de dependencias y salidas como `node_modules`, `target`, `out` y `.intino` se excluyen al recorrer fuentes.
+
+Se regenera cuando cambia una entrada, se añade o elimina un modelo, cambia una dependencia o el builder, falta una salida esperada o se altera el código generado. La primera ejecución y una caché corrupta también provocan generación. El estado se guarda solo tras una ejecución correcta; si el builder falla no se reutiliza el estado anterior. En `export`, los cambios posteriores del POM del accessor para configurar repositorios y el contenido de su `target` no invalidan la generación; borrar ese POM sí la invalida.
+
+La decisión es por módulo y operación: si cambia un modelo se envía el contexto completo al builder para respetar dependencias entre definiciones. No se eliminan modelos del contexto de compilación basándose solo en su huella. Cuando Konos reescribe un `.java` con contenido idéntico, se conserva su fecha de modificación previa; si el contenido cambia, conserva la fecha nueva. Maven decide qué clases Java debe recompilar, incluyendo sus dependientes: no se evita una recompilación que su compilador considere necesaria.
+
+Para forzar la generación de todas las operaciones Konos de una ejecución:
+
+```bash
+mvn intino:compile -Dintino.forceGeneration=true
+mvn intino:compile-ui -Dintino.forceGeneration=true
+mvn intino:export -Dintino.forceGeneration=true
+```
+
+Para desactivar la caché de generación de forma permanente, configure en el plugin:
+
+```xml
+<configuration>
+  <incremental>false</incremental>
+</configuration>
+```
+
+También puede usar `-Dintino.incremental=false`. `mvn clean` borra la caché cuando está dentro del directorio de build. La opción de generación completa no borra los fuentes editables del usuario. Si el builder consulta entradas externas no declaradas en el POM, los argumentos o los directorios supervisados, use `forceGeneration` o desactive la caché.
+
+Omitir Konos no omite las demás tareas: `export` sigue ejecutando el empaquetado Maven de los accessors y `release-accessors` sigue distribuyéndolos; Maven sigue compilando Java cuando corresponde. La auditoría UI continúa según `auditUi`. El build Webpack mantiene su propia comprobación incremental y se puede forzar por separado con `-Dintino.forceUiBuild=true`.
+
 ## Auditoría de dependencias cliente
 
 La generación de Konos (`generate` y `compile-ui`) y el empaquetado UI (`package-ui`, incluido desde `package` o `release-ui`) muestran por defecto la salida de `npm audit` para los clientes declarados como `Service ... as UI`. También se audita al reutilizar un build web existente. Si ejecuta varios de esos goals en el mismo ciclo, puede aparecer un informe en cada etapa.
@@ -399,7 +452,7 @@ Para actualizar únicamente el código generado de los paquetes web, ejecute `mv
 ### Desarrollo del cliente web
 
 Tras generar la UI con `intino:generate` o `intino:compile-ui`, `npm run dev`
-(y `pnpm run dev`) escribe cada recompilación directamente en
+y `npm run build` (también con `pnpm`) escriben directamente en
 `${project.build.outputDirectory}/www/<cliente>`, el directorio que sirve Java.
 Basta recargar la página para ver los cambios del cliente; no requiere reiniciar
 Java ni ejecutar `package-ui`. Los cambios de Java o de los modelos Konos siguen
@@ -407,4 +460,6 @@ requiriendo su compilación habitual.
 
 El plugin añade un bloque portable a `webpack.config.js` después de generarlo y
 al ejecutar `package-ui`. Usa el directorio de salida del POM y rutas relativas,
-conserva los scripts existentes y no cambia la salida de `npm run build`.
+conserva los scripts existentes y aplica la misma salida a desarrollo y producción.
+`package-ui` lee esa ruta después de configurar Webpack y empaqueta el cliente
+sin volver a copiar archivos sobre sí mismos.

@@ -25,6 +25,7 @@ import java.util.regex.Pattern;
 /** Builds declared Web UI siblings and includes their www output in the server JAR. */
 @Mojo(name = "package-ui", defaultPhase = LifecyclePhase.PREPARE_PACKAGE, threadSafe = true)
 public class PackageMojo extends AbstractMojo {
+	private static final Pattern WEBPACK_SERVER_OUTPUT_PATH = Pattern.compile("(?s)// BEGIN intino dev output\\s*module\\.exports\\.output\\s*=\\s*\\{[^}]*?\\bpath\\s*:\\s*require\\(['\"]path['\"]\\)\\.resolve\\(\\s*__dirname\\s*,\\s*['\"]([^'\"]+)['\"]\\s*\\)");
 	private static final Pattern WEBPACK_OUTPUT_PATH = Pattern.compile("(?s)output\\s*:\\s*\\{.*?\\bpath\\s*:\\s*[\\\"']([^\\\"']+)[\\\"']");
 	private static final Pattern WEBPACK_RESOLVED_OUTPUT_PATH = Pattern.compile("(?s)output\\s*:\\s*\\{.*?\\bpath\\s*:\\s*path\\.resolve\\(\\s*__dirname\\s*,\\s*[\\\"']([^\\\"']+)[\\\"']\\s*\\)");
 	@Parameter(defaultValue = "${project.basedir}", readonly = true)
@@ -79,12 +80,12 @@ public class PackageMojo extends AbstractMojo {
 			getLog().info("No client package.json found at " + client + "; skipping UI package");
 			return null;
 		}
-		Path clientOutput = webpackOutputDirectory(client);
 		try {
 			PackageJson.migrateLegacyMavenCoordinates(client);
 			PackageJson.migrateLegacyWebArtifacts(client);
 			DevUiOutput.configure(client, outputDirectory.toPath());
 		} catch (IOException exception) { throw new MojoExecutionException("Cannot migrate client dependencies in " + client, exception); }
+		Path clientOutput = webpackOutputDirectory(client);
 		UiDependencies.install(client, npmExecutable, getLog());
 		WebArtifactsMojo.installClient(client, repositorySystem, localRepository, repositories);
 		UiAudit.audit(auditUi, client, npmExecutable, getLog());
@@ -153,6 +154,8 @@ public class PackageMojo extends AbstractMojo {
 		Path webpack = client.resolve("webpack.config.js");
 		try {
 			String config = Files.readString(webpack);
+			var server = WEBPACK_SERVER_OUTPUT_PATH.matcher(config);
+			if (server.find()) return client.resolve(server.group(1)).normalize();
 			var literal = WEBPACK_OUTPUT_PATH.matcher(config);
 			if (literal.find()) return Path.of(literal.group(1));
 			var resolved = WEBPACK_RESOLVED_OUTPUT_PATH.matcher(config);
@@ -162,6 +165,7 @@ public class PackageMojo extends AbstractMojo {
 	}
 
 	private static void copy(Path source, Path destination) throws IOException {
+		if (source.toAbsolutePath().normalize().equals(destination.toAbsolutePath().normalize())) return;
 		try (var paths = Files.walk(source)) {
 			for (Path path : paths.toList()) {
 				Path target = destination.resolve(source.relativize(path));

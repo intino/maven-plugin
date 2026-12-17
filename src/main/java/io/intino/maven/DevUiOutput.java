@@ -5,7 +5,7 @@ import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 
-/** Keeps development bundles in the directory served by the application. */
+/** Keeps web bundles in the directory served by the application. */
 final class DevUiOutput {
     private static final String BEGIN = "// BEGIN intino dev output";
     private static final String END = "// END intino dev output";
@@ -35,9 +35,8 @@ final class DevUiOutput {
         Path target = serverOutput.toAbsolutePath().normalize().resolve("www").resolve(client.getFileName());
         String relative = client.toAbsolutePath().normalize().relativize(target).toString().replace('\\', '/');
         source = source.stripTrailing() + "\n\n" + BEGIN + "\n"
-            + "if (process.env.npm_lifecycle_event === 'dev') {\n"
-            + "    module.exports.output = { ...module.exports.output, path: require('path').resolve(__dirname, "
-            + new Gson().toJson(relative) + ") };\n}\n" + END + "\n";
+            + "module.exports.output = { ...module.exports.output, path: require('path').resolve(__dirname, "
+            + new Gson().toJson(relative) + ") };\n" + END + "\n";
         if (!source.equals(original)) Files.writeString(config, source);
     }
 }
