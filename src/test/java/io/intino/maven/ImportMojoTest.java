@@ -51,17 +51,16 @@ class ImportMojoTest {
 		org.junit.jupiter.api.Assertions.assertEquals(content, java.nio.file.Files.readString(pom));
 	}
 
-	@Test void failedClientDiscoveryDoesNotMarkMigrationComplete() throws Exception {
+	@Test void failedImportDoesNotMarkMigrationComplete() throws Exception {
 		var pom = directory.resolve("pom.xml");
 		String content = "<project><modelVersion>4.0.0</modelVersion></project>";
 		java.nio.file.Files.writeString(pom, content);
+		java.nio.file.Files.writeString(directory.resolve("artifact.legio"), "Artifact(groupId=\"example\", version=\"1\") server");
 		var mojo = new ImportMojo();
 		set(mojo, "projectDirectory", directory.toFile());
-		set(mojo, "legio2mavenVersion", "1");
-		set(mojo, "legio2packagejsonVersion", "1");
 		set(mojo, "skipMigrated", true);
 		var failure = assertThrows(MojoExecutionException.class, mojo::execute);
-		org.junit.jupiter.api.Assertions.assertTrue(failure.getMessage().contains("Cannot inspect UI services"));
+		org.junit.jupiter.api.Assertions.assertTrue(failure.getMessage().contains("legio2mavenVersion"));
 		org.junit.jupiter.api.Assertions.assertEquals(content, java.nio.file.Files.readString(pom));
 	}
 
@@ -118,7 +117,16 @@ class ImportMojoTest {
 		assertDoesNotThrow(mojo::execute);
 	}
 
-	@Test void stillRequiresConverterConfigurationForServer() {
-		assertThrows(MojoExecutionException.class, new ImportMojo()::execute);
+	@Test void ordinaryMavenModuleIsSkippedWithoutConverterConfiguration() throws Exception {
+		var mojo = new ImportMojo();
+		set(mojo, "projectDirectory", directory.toFile());
+		assertDoesNotThrow(mojo::execute);
+	}
+	@Test void configurationWithoutKonosDoesNotInventBuilderVersion() throws Exception {
+		var mojo = new ImportMojo();
+		var method = ImportMojo.class.getDeclaredMethod("configuration", String.class);
+		method.setAccessible(true);
+		var configuration = (org.codehaus.plexus.util.xml.Xpp3Dom) method.invoke(mojo, "Dsl(name=\"Other\", version=\"1\")");
+		org.junit.jupiter.api.Assertions.assertNull(configuration.getChild("intinoBuilderVersion"));
 	}
 }

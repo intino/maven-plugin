@@ -79,8 +79,9 @@ public final class InitMojo extends AbstractMojo {
 			if (!Pattern.compile("\\bname\\s*=\\s*\"Konos\"").matcher(attributes).find()) continue;
 			var version = Pattern.compile("\\bversion\\s*=\\s*\"([^\"]+)\"").matcher(attributes);
 			if (version.find()) return version.group(1);
+			throw new MojoExecutionException("Missing version in Dsl(name=\"Konos\", version=\"...\") in artifact.legio");
 		}
-		throw new MojoExecutionException("Missing Dsl(name=\"Konos\", version=\"...\") in artifact.legio");
+		return null;
 	}
 
 	private void bootstrap(Path module, Model reactor) throws IOException, MojoExecutionException {
@@ -96,11 +97,11 @@ public final class InitMojo extends AbstractMojo {
 		var configuration = new Xpp3Dom("configuration");
 		setting(configuration, "legio2mavenVersion", legio2mavenVersion);
 		setting(configuration, "legio2packagejsonVersion", legio2packagejsonVersion);
-		setting(configuration, "intinoBuilderVersion", builder);
+		if (builder != null) setting(configuration, "intinoBuilderVersion", builder);
 		plugin.setConfiguration(configuration);
 		model.setBuild(new Build()); model.getBuild().addPlugin(plugin);
 		try (Writer output = Files.newBufferedWriter(pom, java.nio.file.StandardOpenOption.CREATE_NEW)) { new MavenXpp3Writer().write(output, model); }
-		getLog().info("Created " + pom + " with Konos " + builder + "; run intino:import to migrate it");
+		getLog().info("Created " + pom + (builder == null ? " without Konos" : " with Konos " + builder) + "; run intino:import to migrate it");
 	}
 
 	static Model initialModuleModel(String legio) throws MojoExecutionException {

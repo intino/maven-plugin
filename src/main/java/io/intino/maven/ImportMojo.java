@@ -105,6 +105,10 @@ public final class ImportMojo extends AbstractMojo {
 			} catch (MojoExecutionException exception) { throw exception; }
 			catch (Exception exception) { throw new MojoExecutionException("Cannot inspect migration status in " + pom, exception); }
 		}
+		if (!Files.isRegularFile(projectDirectory.toPath().resolve("artifact.legio"))) {
+			getLog().info("Omitiendo importación en módulo Maven sin artifact.legio: " + projectDirectory);
+			return;
+		}
 		requireVersion("legio2mavenVersion", legio2mavenVersion);
 		requireVersion("legio2packagejsonVersion", legio2packagejsonVersion);
 		scan(projectDirectory.toPath());
@@ -131,6 +135,7 @@ public final class ImportMojo extends AbstractMojo {
 	private List<Path> clientDirectories() throws MojoExecutionException {
 		var directories = new ArrayList<Path>();
 		if (legioDirectory != null) directories.add(legioDirectory.toPath());
+		if (!Files.isDirectory(projectDirectory.toPath().resolve("src"))) return directories;
 		try (var files = Files.walk(projectDirectory.toPath().resolve("src"))) {
 			files.filter(path -> path.toString().endsWith(".konos") || path.toString().endsWith(".tara"))
 				.forEach(path -> servicesIn(path).forEach(service -> directories.add(projectDirectory.toPath().resolveSibling(kebabCase(service)))));
@@ -309,7 +314,8 @@ public final class ImportMojo extends AbstractMojo {
 		var root = new Xpp3Dom("configuration");
 		add(root, "legio2mavenVersion", legio2mavenVersion);
 		add(root, "legio2packagejsonVersion", legio2packagejsonVersion);
-		add(root, "intinoBuilderVersion", InitMojo.konosVersion(legio));
+		String builder = InitMojo.konosVersion(legio);
+		if (builder != null) add(root, "intinoBuilderVersion", builder);
 		add(root, "javaVersion", javaVersion);
 		var generation = GENERATION_PACKAGE.matcher(legio);
 		if (generation.find()) add(root, "generationPackage", generation.group(1));

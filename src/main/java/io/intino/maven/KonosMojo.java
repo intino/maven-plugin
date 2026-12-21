@@ -75,6 +75,7 @@ abstract class KonosMojo extends AbstractMojo {
 	private RepositorySystem repositorySystem;
 
 	final Path execute(String mode) throws MojoExecutionException {
+		if (skipKonos()) return null;
 		File konos = resolveBuilder();
 		Path arguments = argumentsFile == null ? createArgumentsFile(mode) : argumentsFile.toPath();
 		if (!Files.isRegularFile(arguments)) throw new MojoExecutionException("Konos arguments file not found: " + arguments);
@@ -141,13 +142,19 @@ abstract class KonosMojo extends AbstractMojo {
 		}
 	}
 
+	protected final boolean skipKonos() throws MojoExecutionException {
+		if (currentBuilderVersion() != null) return false;
+		getLog().info("Módulo sin Konos configurado; se omite la generación Konos");
+		return true;
+	}
+
 	private String currentBuilderVersion() throws MojoExecutionException {
 		Path legio = projectDirectory.toPath().resolve("artifact.legio");
 		if (useLegioSettings && Files.isRegularFile(legio)) {
 			try { return InitMojo.konosVersion(Files.readString(legio)); }
 			catch (IOException exception) { throw new MojoExecutionException("Cannot read Konos version from " + legio, exception); }
 		}
-		if (intinoBuilderVersion == null || intinoBuilderVersion.isBlank()) throw new MojoExecutionException("Configure intinoBuilderVersion in the Maven plugin configuration");
+		if (intinoBuilderVersion == null || intinoBuilderVersion.isBlank()) return null;
 		return intinoBuilderVersion;
 	}
 
