@@ -27,9 +27,9 @@ public final class InitMojo extends AbstractMojo {
 	private File directory;
 	@Parameter(defaultValue = "${mojoExecution}", readonly = true, required = true)
 	private MojoExecution mojoExecution;
-	@Parameter(property = "intino.legio2mavenVersion", defaultValue = "1.2.6")
+	@Parameter(property = "intino.legio2mavenVersion", defaultValue = ImportMojo.DEFAULT_LEGIO2MAVEN_VERSION)
 	private String legio2mavenVersion;
-	@Parameter(property = "intino.legio2packagejsonVersion", defaultValue = "1.3.5")
+	@Parameter(property = "intino.legio2packagejsonVersion", defaultValue = ImportMojo.DEFAULT_LEGIO2PACKAGEJSON_VERSION)
 	private String legio2packagejsonVersion;
 	@Parameter(defaultValue = "io.intino")
 	private String groupId;

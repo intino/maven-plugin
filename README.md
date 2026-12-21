@@ -59,9 +59,11 @@ Después, ejecute de nuevo el script sin `--pom-only` para completar la migraci�
 
 El script configura automáticamente el repositorio de plugins mediante un POM temporal y usa `intino:init` para leer la versión de Konos de cada `artifact.legio`. Por defecto consulta `maven-metadata.xml` de Artifactory Intino y utiliza la versión anunciada en `<release>`; muestra en consola la versión elegida y no selecciona snapshots automáticamente. Requiere Bash, Maven, Java y curl para esa consulta.
 
-Puede fijar una versión con `INTINO_PLUGIN_VERSION=1.0.6 bash intino-init.sh`. Con esa variable no consulta los metadatos ni requiere curl, lo que permite usar una versión instalada localmente. La versión seleccionada debe incluir el goal `init` y, para el modo completo, la opción `intino.skipMigrated` de `import` (disponible desde 1.0.5). Si la consulta falla o no anuncia una release válida, el script termina con un mensaje y no genera POM: no recurre silenciosamente a una versión fija. La consulta tiene un límite de 30 segundos. La versión elegida se usa para los goals de inicialización e importación; no actualiza el plugin de los módulos ya migrados.
+Puede fijar una versión con `INTINO_PLUGIN_VERSION=1.0.7 bash intino-init.sh`. Con esa variable no consulta los metadatos ni requiere curl, lo que permite usar una versión instalada localmente. La versión seleccionada debe incluir el goal `init` y, para el modo completo, la opción `intino.skipMigrated` de `import` (disponible desde 1.0.5). Si la consulta falla o no anuncia una release válida, el script termina con un mensaje y no genera POM: no recurre silenciosamente a una versión fija. La consulta tiene un límite de 30 segundos. La versión elegida se usa para los goals de inicialización e importación; no actualiza el plugin de los módulos ya migrados.
 
 ### Configuración manual alternativa
+
+`import` utiliza por defecto `legio2maven` 1.2.6 y `legio2packagejson` 1.3.5, también cuando el módulo ya tenía un POM sin configuración del plugin. No es necesario añadir esas versiones para iniciar la migración. Puede cambiarlas mediante la configuración del plugin (`legio2mavenVersion` y `legio2packagejsonVersion`) o las propiedades `-Dintino.legio2mavenVersion=...` y `-Dintino.legio2packagejsonVersion=...`.
 
 El proyecto puede incluir módulos Maven que no usen Konos. `init` e `import` no exigen un `Dsl(name="Konos", ...)` en esos módulos: si tienen Legio, se migran sus dependencias sin configurar una versión del builder; los módulos sin `artifact.legio` se omiten en la importación. La generación y exportación de accessors se omiten si el plugin no tiene `intinoBuilderVersion` configurado. No es necesario añadir Konos para compilar un módulo Java normal. Si se declara el DSL Konos durante la migración, su versión sigue siendo obligatoria.
 
@@ -94,7 +96,7 @@ Cree este `pom.xml` en la raíz del proyecto, junto a `project.legio`, y adapte 
       <plugin>
         <groupId>io.intino</groupId>
         <artifactId>intino-maven-plugin</artifactId>
-        <version>1.0.6</version>
+        <version>1.0.7</version>
         <inherited>false</inherited>
       </plugin>
     </plugins>
@@ -128,7 +130,7 @@ Tras crear o cambiar los POM durante una migración, ejecute `mvn -pl :inventari
 Si los POM de los módulos ya existen y falta únicamente el agregador en la raíz, puede crearlo sin POM previo mediante la coordenada completa del plugin:
 
 ```bash
-mvn io.intino:intino-maven-plugin:1.0.6:init
+mvn io.intino:intino-maven-plugin:1.0.7:init
 ```
 
 Si no existe POM raíz, detecta los servidores hijos con `artifact.legio` y crea el agregador y los POM iniciales que falten. Si ya existe un POM raíz con `<modules>`, lee esa lista y conserva el agregador y todos los POM existentes. Excluye los artefactos cliente con `WebImports`.
@@ -152,7 +154,7 @@ mvn -pl :inventario intino:compile
 mvn package
 ```
 
-Si aparece `No plugin found for prefix 'intino'`, compruebe que el POM raíz contiene tanto la declaración del plugin como `pluginRepositories`, tal y como muestra el ejemplo. También puede invocar `mvn -N io.intino:intino-maven-plugin:1.0.6:init` para evitar la búsqueda por prefijo; esta alternativa sigue necesitando que el plugin esté instalado localmente o disponible en un repositorio de plugins configurado.
+Si aparece `No plugin found for prefix 'intino'`, compruebe que el POM raíz contiene tanto la declaración del plugin como `pluginRepositories`, tal y como muestra el ejemplo. También puede invocar `mvn -N io.intino:intino-maven-plugin:1.0.7:init` para evitar la búsqueda por prefijo; esta alternativa sigue necesitando que el plugin esté instalado localmente o disponible en un repositorio de plugins configurado.
 
 Los POM iniciales sirven para ejecutar `import`; las coordenadas y la configuración definitivas se generan desde Legio en la importación. Para usar `init` sin ningún POM, el plugin debe estar instalado localmente o disponible mediante un repositorio de plugins configurado en `settings.xml`.
 
@@ -177,7 +179,7 @@ Después de migrar, `pom.xml` es la fuente de verdad. Cambie la versión de Kono
 <plugin>
   <groupId>io.intino</groupId>
   <artifactId>intino-maven-plugin</artifactId>
-  <version>1.0.6</version>
+  <version>1.0.7</version>
   <configuration>
     <legio2mavenVersion>1.2.6</legio2mavenVersion>
     <legio2packagejsonVersion>1.3.5</legio2packagejsonVersion>
@@ -217,7 +219,7 @@ Maven necesita un `pom.xml` para poder ejecutar un plugin. Si el proyecto todav�
   <build><plugins><plugin>
     <groupId>io.intino</groupId>
     <artifactId>intino-maven-plugin</artifactId>
-    <version>1.0.6</version>
+    <version>1.0.7</version>
     <configuration>
       <legio2mavenVersion>1.2.6</legio2mavenVersion>
       <legio2packagejsonVersion>1.3.5</legio2packagejsonVersion>
