@@ -217,7 +217,7 @@ public final class ImportMojo extends AbstractMojo {
 			}
 			ensurePackageExecution(plugin);
 			model.getProperties().remove("intino.migrated");
-			for (Path mainTest : RunConfigurationTests.create(model, legio, pom.getParent()))
+			for (Path mainTest : RunConfigurationTests.create(model, legio, pom.getParent(), getLog()::warn))
 				getLog().info("Creado lanzador de configuración: " + mainTest);
 			try (Writer output = Files.newBufferedWriter(pom)) { new MavenXpp3Writer().write(output, model); }
 		} catch (Exception exception) { throw new MojoExecutionException("Cannot add intino-maven-plugin to " + pom, exception); }

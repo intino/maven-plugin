@@ -11,6 +11,25 @@ import static org.junit.jupiter.api.Assertions.*;
 class RunConfigurationTestsTest {
 	@TempDir Path module;
 
+	@Test void libraryRunConfigurationsAreSkippedWithWarning() throws Exception {
+		var model = new MavenXpp3Reader().read(new StringReader("<project><build><plugins><plugin><artifactId>maven-jar-plugin</artifactId></plugin></plugins></build></project>"));
+		var warnings = new java.util.ArrayList<String>();
+		assertTrue(RunConfigurationTests.create(model, "RunConfiguration local", module, warnings::add).isEmpty());
+		assertEquals(1, warnings.size());
+		assertTrue(warnings.get(0).contains("mainClass"));
+		assertNull(model.getBuild().getTestSourceDirectory());
+		assertFalse(Files.exists(module.resolve("test")));
+	}
+
+	@Test void missingBuildDoesNotPreventImportingLibrary() throws Exception {
+		assertTrue(RunConfigurationTests.create(new org.apache.maven.model.Model(), "RunConfiguration local", module).isEmpty());
+	}
+
+	@Test void invalidExplicitMainClassStillReportsAnError() throws Exception {
+		var model = new MavenXpp3Reader().read(new StringReader("<project><build><plugins><plugin><artifactId>maven-jar-plugin</artifactId><configuration><archive><manifest><mainClass>invalid class</mainClass></manifest></archive></configuration></plugin></plugins></build></project>"));
+		assertThrows(java.io.IOException.class, () -> RunConfigurationTests.create(model, "RunConfiguration local", module));
+	}
+
 	@Test void migratesLaunchersAndPreservesExistingSources() throws Exception {
 		var model = new MavenXpp3Reader().read(new StringReader("""
 			<project><build><testSourceDirectory>test</testSourceDirectory><plugins>
