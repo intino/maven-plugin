@@ -28,6 +28,7 @@ public class ExportMojo extends KonosMojo {
 		if ("pom".equals(session.getCurrentProject().getPackaging())) {
 			getLog().info("Omitiendo accessors en el POM agregador"); return;
 		}
+		if (skipKonos()) return;
 		if (deploy && (model.getDistributionManagement() == null ||
 			(model.getDistributionManagement().getRepository() == null && model.getDistributionManagement().getSnapshotRepository() == null)))
 			throw new MojoExecutionException("Configure distributionManagement in the server POM before releasing accessors");

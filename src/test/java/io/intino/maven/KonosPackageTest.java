@@ -8,6 +8,23 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 
 class KonosPackageTest {
     @TempDir Path directory;
+	@Test void generationWithoutKonosDoesNotResolveOrRunBuilder() throws Exception {
+		var mojo = new CompileMojo();
+		set(mojo, "projectDirectory", directory.toFile());
+		for (String mode : java.util.List.of("Build", "OnlyElements", "Export"))
+			org.junit.jupiter.api.Assertions.assertNull(mojo.execute(mode));
+		org.junit.jupiter.api.Assertions.assertFalse(Files.exists(directory.resolve("target")));
+	}
+	@Test void releasingAccessorsWithoutKonosDoesNotRequireDistributionManagement() throws Exception {
+		var mojo = new ExportMojo();
+		set(mojo, "projectDirectory", directory.toFile());
+		var model = new org.apache.maven.model.Model(); model.setPackaging("jar");
+		var session = new org.apache.maven.execution.MavenSession(null, null,
+			new org.apache.maven.execution.DefaultMavenExecutionRequest(), new org.apache.maven.execution.DefaultMavenExecutionResult());
+		session.setProjects(java.util.List.of(new org.apache.maven.project.MavenProject(model)));
+		var field = ExportMojo.class.getDeclaredField("session"); field.setAccessible(true); field.set(mojo, session);
+		org.junit.jupiter.api.Assertions.assertDoesNotThrow(() -> mojo.exportAccessors(true));
+	}
 	@Test void incrementalGoalInvokesBuilderOnlyForChangedOrForcedInputs() throws Exception {
 		Path source = Files.createDirectories(directory.resolve("src"));
 		Path model = source.resolve("Model.tara"); Files.writeString(model, "model v1");
