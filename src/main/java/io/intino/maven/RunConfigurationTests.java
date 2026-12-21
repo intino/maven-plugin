@@ -22,6 +22,10 @@ final class RunConfigurationTests {
 	private RunConfigurationTests() { }
 
 	static List<Path> create(Model model, String legio, Path module) throws IOException {
+		return create(model, legio, module, message -> { });
+	}
+
+	static List<Path> create(Model model, String legio, Path module, java.util.function.Consumer<String> warning) throws IOException {
 		var configurations = new ArrayList<Configuration>();
 		Configuration current = null;
 		for (String line : uncomment(legio).split("\\R")) {
@@ -32,11 +36,15 @@ final class RunConfigurationTests {
 		}
 		if (configurations.isEmpty()) return List.of();
 		String main = null;
-		for (var plugin : model.getBuild().getPlugins()) {
+		for (var plugin : model.getBuild() == null ? List.<org.apache.maven.model.Plugin>of() : model.getBuild().getPlugins()) {
 			if ("maven-jar-plugin".equals(plugin.getArtifactId())) main = mainClass((Xpp3Dom) plugin.getConfiguration());
 			if (main != null) break;
 		}
-		if (main == null || !main.matches("[A-Za-z_$][A-Za-z0-9_$]*(\\.[A-Za-z_$][A-Za-z0-9_$]*)+"))
+		if (main == null || main.isBlank()) {
+			warning.accept("Se omiten los lanzadores MainTest de " + module + ": hay RunConfiguration pero no se ha configurado mainClass en maven-jar-plugin; la importación continúa.");
+			return List.of();
+		}
+		if (!main.matches("[A-Za-z_$][A-Za-z0-9_$]*(\\.[A-Za-z_$][A-Za-z0-9_$]*)+"))
 			throw new IOException("Cannot generate MainTest launchers: configure archive/manifest/mainClass in maven-jar-plugin");
 		String packageName = main.substring(0, main.lastIndexOf('.'));
 		String tests = model.getBuild().getTestSourceDirectory();

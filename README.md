@@ -59,7 +59,7 @@ Después, ejecute de nuevo el script sin `--pom-only` para completar la migraci�
 
 El script configura automáticamente el repositorio de plugins mediante un POM temporal y usa `intino:init` para leer la versión de Konos de cada `artifact.legio`. Por defecto consulta `maven-metadata.xml` de Artifactory Intino y utiliza la versión anunciada en `<release>`; muestra en consola la versión elegida y no selecciona snapshots automáticamente. Requiere Bash, Maven, Java y curl para esa consulta.
 
-Puede fijar una versión con `INTINO_PLUGIN_VERSION=1.0.7 bash intino-init.sh`. Con esa variable no consulta los metadatos ni requiere curl, lo que permite usar una versión instalada localmente. La versión seleccionada debe incluir el goal `init` y, para el modo completo, la opción `intino.skipMigrated` de `import` (disponible desde 1.0.5). Si la consulta falla o no anuncia una release válida, el script termina con un mensaje y no genera POM: no recurre silenciosamente a una versión fija. La consulta tiene un límite de 30 segundos. La versión elegida se usa para los goals de inicialización e importación; no actualiza el plugin de los módulos ya migrados.
+Puede fijar una versión con `INTINO_PLUGIN_VERSION=1.0.8 bash intino-init.sh`. Con esa variable no consulta los metadatos ni requiere curl, lo que permite usar una versión instalada localmente. La versión seleccionada debe incluir el goal `init` y, para el modo completo, la opción `intino.skipMigrated` de `import` (disponible desde 1.0.5). Si la consulta falla o no anuncia una release válida, el script termina con un mensaje y no genera POM: no recurre silenciosamente a una versión fija. La consulta tiene un límite de 30 segundos. La versión elegida se usa para los goals de inicialización e importación; no actualiza el plugin de los módulos ya migrados.
 
 ### Configuración manual alternativa
 
@@ -96,7 +96,7 @@ Cree este `pom.xml` en la raíz del proyecto, junto a `project.legio`, y adapte 
       <plugin>
         <groupId>io.intino</groupId>
         <artifactId>intino-maven-plugin</artifactId>
-        <version>1.0.7</version>
+        <version>1.0.8</version>
         <inherited>false</inherited>
       </plugin>
     </plugins>
@@ -130,7 +130,7 @@ Tras crear o cambiar los POM durante una migración, ejecute `mvn -pl :inventari
 Si los POM de los módulos ya existen y falta únicamente el agregador en la raíz, puede crearlo sin POM previo mediante la coordenada completa del plugin:
 
 ```bash
-mvn io.intino:intino-maven-plugin:1.0.7:init
+mvn io.intino:intino-maven-plugin:1.0.8:init
 ```
 
 Si no existe POM raíz, detecta los servidores hijos con `artifact.legio` y crea el agregador y los POM iniciales que falten. Si ya existe un POM raíz con `<modules>`, lee esa lista y conserva el agregador y todos los POM existentes. Excluye los artefactos cliente con `WebImports`.
@@ -154,7 +154,7 @@ mvn -pl :inventario intino:compile
 mvn package
 ```
 
-Si aparece `No plugin found for prefix 'intino'`, compruebe que el POM raíz contiene tanto la declaración del plugin como `pluginRepositories`, tal y como muestra el ejemplo. También puede invocar `mvn -N io.intino:intino-maven-plugin:1.0.7:init` para evitar la búsqueda por prefijo; esta alternativa sigue necesitando que el plugin esté instalado localmente o disponible en un repositorio de plugins configurado.
+Si aparece `No plugin found for prefix 'intino'`, compruebe que el POM raíz contiene tanto la declaración del plugin como `pluginRepositories`, tal y como muestra el ejemplo. También puede invocar `mvn -N io.intino:intino-maven-plugin:1.0.8:init` para evitar la búsqueda por prefijo; esta alternativa sigue necesitando que el plugin esté instalado localmente o disponible en un repositorio de plugins configurado.
 
 Los POM iniciales sirven para ejecutar `import`; las coordenadas y la configuración definitivas se generan desde Legio en la importación. Para usar `init` sin ningún POM, el plugin debe estar instalado localmente o disponible mediante un repositorio de plugins configurado en `settings.xml`.
 
@@ -179,7 +179,7 @@ Después de migrar, `pom.xml` es la fuente de verdad. Cambie la versión de Kono
 <plugin>
   <groupId>io.intino</groupId>
   <artifactId>intino-maven-plugin</artifactId>
-  <version>1.0.7</version>
+  <version>1.0.8</version>
   <configuration>
     <legio2mavenVersion>1.2.6</legio2mavenVersion>
     <legio2packagejsonVersion>1.3.5</legio2packagejsonVersion>
@@ -219,7 +219,7 @@ Maven necesita un `pom.xml` para poder ejecutar un plugin. Si el proyecto todav�
   <build><plugins><plugin>
     <groupId>io.intino</groupId>
     <artifactId>intino-maven-plugin</artifactId>
-    <version>1.0.7</version>
+    <version>1.0.8</version>
     <configuration>
       <legio2mavenVersion>1.2.6</legio2mavenVersion>
       <legio2packagejsonVersion>1.3.5</legio2packagejsonVersion>
@@ -233,7 +233,7 @@ Instale antes el plugin localmente (`cd intino-maven-plugin && mvn install`) o p
 
 El POM migrado contiene `<intino.migrated>true</intino.migrated>`, que se guarda después de completar la importación del servidor y sus clientes. Una nueva importación manual de ese módulo se rechaza para proteger sus ediciones. Para importar únicamente los módulos pendientes use `mvn intino:import -Dintino.skipMigrated=true`, como hace el script de inicialización. Solo si desea regenerarlo intencionadamente desde Legio use `mvn intino:import -Dintino.forceImport=true`, tras guardar sus cambios en Git: esta operación vuelve a generar los archivos y puede sobrescribir sus personalizaciones. La opción de forzar tiene prioridad sobre la de omitir.
 
-Durante la migración se crea una clase Java ejecutable por cada `RunConfiguration` de Legio: `local` genera `MainTestLocal`, y `local-mysql`, `MainTestLocalMysql`. Se guardan en el directorio de tests configurado en Maven (por defecto `test`), dentro del paquete del `mainClass` del JAR. Cada lanzador llama a ese `Main` con los `Argument("clave", "valor")` convertidos en argumentos `clave=valor`; las líneas comentadas se ignoran. Si se pasan argumentos al lanzador, sustituyen a los valores predeterminados.
+Durante la migración se crea una clase Java ejecutable por cada `RunConfiguration` de Legio: `local` genera `MainTestLocal`, y `local-mysql`, `MainTestLocalMysql`. Se guardan en el directorio de tests configurado en Maven (por defecto `test`), dentro del paquete del `mainClass` del JAR. Cada lanzador llama a ese `Main` con los `Argument("clave", "valor")` convertidos en argumentos `clave=valor`; las líneas comentadas se ignoran. Si se pasan argumentos al lanzador, sustituyen a los valores predeterminados. Si el módulo no declara `archive/manifest/mainClass` en `maven-jar-plugin` (por ejemplo, una librería con un `RunConfiguration local` residual), se omiten los lanzadores con un aviso y la importación continúa sin exigir una clase principal ni inventarla.
 
 Estas clases tienen un método `main`, no son tests JUnit que arranquen el servidor durante `mvn test`. Puede ejecutarlas desde IntelliJ. Las `vmOptions` quedan indicadas en un comentario y deben configurarse en las opciones de la JVM del IDE. Los lanzadores existentes se conservan; después de migrar edítelos directamente. Los valores de los argumentos quedan escritos en el código generado: revise especialmente los secretos antes de versionarlo.
 
