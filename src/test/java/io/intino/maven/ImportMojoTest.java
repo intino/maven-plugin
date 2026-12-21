@@ -58,6 +58,7 @@ class ImportMojoTest {
 		java.nio.file.Files.writeString(directory.resolve("artifact.legio"), "Artifact(groupId=\"example\", version=\"1\") server");
 		var mojo = new ImportMojo();
 		set(mojo, "projectDirectory", directory.toFile());
+		set(mojo, "legio2mavenVersion", null);
 		set(mojo, "skipMigrated", true);
 		var failure = assertThrows(MojoExecutionException.class, mojo::execute);
 		org.junit.jupiter.api.Assertions.assertTrue(failure.getMessage().contains("legio2mavenVersion"));
@@ -128,5 +129,17 @@ class ImportMojoTest {
 		method.setAccessible(true);
 		var configuration = (org.codehaus.plexus.util.xml.Xpp3Dom) method.invoke(mojo, "Dsl(name=\"Other\", version=\"1\")");
 		org.junit.jupiter.api.Assertions.assertNull(configuration.getChild("intinoBuilderVersion"));
+		org.junit.jupiter.api.Assertions.assertEquals("1.2.6", configuration.getChild("legio2mavenVersion").getValue());
+		org.junit.jupiter.api.Assertions.assertEquals("1.3.5", configuration.getChild("legio2packagejsonVersion").getValue());
+	}
+	@Test void explicitConverterVersionsArePreservedWithoutKonos() throws Exception {
+		var mojo = new ImportMojo();
+		set(mojo, "legio2mavenVersion", "2.0");
+		set(mojo, "legio2packagejsonVersion", "3.0");
+		var method = ImportMojo.class.getDeclaredMethod("configuration", String.class);
+		method.setAccessible(true);
+		var configuration = (org.codehaus.plexus.util.xml.Xpp3Dom) method.invoke(mojo, "Artifact(groupId=\"example\", version=\"1\") builder");
+		org.junit.jupiter.api.Assertions.assertEquals("2.0", configuration.getChild("legio2mavenVersion").getValue());
+		org.junit.jupiter.api.Assertions.assertEquals("3.0", configuration.getChild("legio2packagejsonVersion").getValue());
 	}
 }

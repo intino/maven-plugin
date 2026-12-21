@@ -37,6 +37,8 @@ import java.util.regex.Pattern;
 /** Explicitly migrates a legacy module to Maven-managed configuration. */
 @Mojo(name = "import", threadSafe = true)
 public final class ImportMojo extends AbstractMojo {
+	static final String DEFAULT_LEGIO2MAVEN_VERSION = "1.2.6";
+	static final String DEFAULT_LEGIO2PACKAGEJSON_VERSION = "1.3.5";
 	private static final Pattern WEB_ARTIFACT = Pattern.compile("WebArtifact\\(\\s*\\\"([^\\\"]+)\\\"\\s*,\\s*\\\"([^\\\"]+)\\\"\\s*,\\s*\\\"([^\\\"]+)\\\"\\s*\\)\\s*([^\\s]+)");
 	private static final Pattern UI_SERVICE = Pattern.compile("(?m)^\\s*Service(?:\\([^\\r\\n]*\\))?\\s+([A-Za-z][A-Za-z0-9_]*)\\s+(?:as|is)\\s+UI\\b");
 	private static final Pattern GENERATION_PACKAGE = Pattern.compile("(?s)Builder.*?generationPackage\\s*=\\s*\\\"([^\\\"]+)\\\"");
@@ -63,10 +65,10 @@ public final class ImportMojo extends AbstractMojo {
 	private File projectFile;
 	@Parameter
 	private File credentialsFile;
-	@Parameter
-	private String legio2mavenVersion;
-	@Parameter
-	private String legio2packagejsonVersion;
+	@Parameter(property = "intino.legio2mavenVersion", defaultValue = DEFAULT_LEGIO2MAVEN_VERSION)
+	private String legio2mavenVersion = DEFAULT_LEGIO2MAVEN_VERSION;
+	@Parameter(property = "intino.legio2packagejsonVersion", defaultValue = DEFAULT_LEGIO2PACKAGEJSON_VERSION)
+	private String legio2packagejsonVersion = DEFAULT_LEGIO2PACKAGEJSON_VERSION;
 	@Parameter
 	private String intinoBuilderVersion;
 	/** Optional override; by default the version of the plugin executing this import is retained. */
