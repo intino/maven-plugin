@@ -4,7 +4,7 @@
   <modelVersion>4.0.0</modelVersion>
   <groupId>io.intino</groupId>
   <artifactId>intino-maven-plugin</artifactId>
-  <version>1.0.9</version>
+  <version>1.0.10</version>
   <packaging>maven-plugin</packaging>
   <name>Intino Maven Plugin</name>
 

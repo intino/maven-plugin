@@ -94,9 +94,9 @@ final class PackageJson {
 	static void migrateLegacyWebArtifacts(Path client) throws IOException {
 		Path packageFile = client.resolve("package.json");
 		var root = JsonParser.parseString(Files.readString(packageFile)).getAsJsonObject();
-		if (!root.has("dependencies")) return;
 		var migrations = new java.util.ArrayList<WebArtifact>();
-		for (var entry : root.getAsJsonObject("dependencies").entrySet()) {
+		var dependencies = root.has("dependencies") ? root.getAsJsonObject("dependencies") : new JsonObject();
+		for (var entry : dependencies.entrySet()) {
 			if (!entry.getValue().isJsonPrimitive()) continue;
 			String reference = entry.getValue().getAsString();
 			if (!reference.startsWith("file:.intino/web-artifacts/")) continue;
@@ -126,6 +126,17 @@ final class PackageJson {
 			}
 			if (coordinates == null) throw new IOException("Cannot migrate " + entry.getKey() + "; declare its Maven coordinates in intinoWebArtifacts");
 			migrations.add(coordinates);
+		}
+		// Bootstrap old/generated manifests that never recorded Maven WebArtifacts.
+		// An existing metadata object (even empty) is authoritative after migration.
+		Path legio = client.resolve("artifact.legio");
+		if (!root.has("intinoWebArtifacts") && Files.isRegularFile(legio)) {
+			var matcher = java.util.regex.Pattern.compile("(?m)^\\s*WebArtifact\\(\\s*\"([^\"]+)\"\\s*,\\s*\"([^\"]+)\"\\s*,\\s*\"([^\"]+)\"\\s*\\)\\s*([^\\s]+)").matcher(Files.readString(legio));
+			while (matcher.find()) {
+				String name = matcher.group(4);
+				if (dependencies.has(name) || migrations.stream().anyMatch(value -> value.packageName().equals(name))) continue;
+				migrations.add(new WebArtifact(matcher.group(1), matcher.group(2), matcher.group(3), name));
+			}
 		}
 		for (var dependency : migrations) addWebArtifact(packageFile, dependency);
 	}

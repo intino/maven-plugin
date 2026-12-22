@@ -7,7 +7,7 @@ import org.apache.maven.project.MavenProject;
 import org.apache.maven.repository.RepositorySystem;
 import org.junit.jupiter.api.io.TempDir;
 import org.junit.jupiter.params.ParameterizedTest;
-import org.junit.jupiter.params.provider.ValueSource;
+import org.junit.jupiter.params.provider.CsvSource;
 import java.lang.reflect.Proxy;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -20,12 +20,15 @@ import static org.junit.jupiter.api.Assertions.*;
 class PackageClientDependenciesTest {
 	@TempDir Path directory;
 
-	@ParameterizedTest @ValueSource(strings = {"npm", "pnpm"})
-	void cleanClientInstallsDevDependenciesAndRestoresWebArtifactsBeforeBuilding(String executable) throws Exception {
+	@ParameterizedTest @CsvSource({"npm, false", "pnpm, false", "npm, true", "pnpm, true"})
+	void cleanClientInstallsDevDependenciesAndRestoresWebArtifactsBeforeBuilding(String executable, boolean missingMetadata) throws Exception {
 		Path server = Files.createDirectories(directory.resolve("server/src")).getParent();
 		Files.writeString(server.resolve("src/UI.tara"), "Service ClientElements as UI");
 		Path client = Files.createDirectories(directory.resolve("client-elements"));
-		Files.writeString(client.resolve("package.json"), "{\"name\":\"client-elements\",\"version\":\"1\",\"maven\":{\"groupId\":\"example\"},\"intinoWebArtifacts\":{\"ui\":{\"groupId\":\"example\",\"artifactId\":\"ui\",\"version\":\"1\"}}}");
+		Files.writeString(client.resolve("package.json"), missingMetadata
+			? "{\"name\":\"client-elements\",\"version\":\"1\",\"maven\":{\"groupId\":\"example\"}}"
+			: "{\"name\":\"client-elements\",\"version\":\"1\",\"maven\":{\"groupId\":\"example\"},\"intinoWebArtifacts\":{\"ui\":{\"groupId\":\"example\",\"artifactId\":\"ui\",\"version\":\"1\"}}}");
+		if (missingMetadata) Files.writeString(client.resolve("artifact.legio"), "WebArtifact(\"example\", \"ui\", \"1\") ui");
 		Files.writeString(client.resolve("webpack.config.js"), "module.exports = { output: { path: \"" + client.resolve("dist") + "\" } }");
 		Path npm = directory.resolve(executable);
 		Files.writeString(npm, """
