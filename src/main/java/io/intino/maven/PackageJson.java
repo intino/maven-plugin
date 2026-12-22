@@ -12,6 +12,24 @@ final class PackageJson {
 	static final String RESOLVE_SCRIPT = "node res/intino/resolve-web-artifacts.cjs";
 	private PackageJson() { }
 
+	static boolean makeFseventsOptional(Path packageFile) throws IOException {
+		var root = JsonParser.parseString(Files.readString(packageFile)).getAsJsonObject();
+		var optional = root.has("optionalDependencies") ? root.getAsJsonObject("optionalDependencies") : new JsonObject();
+		boolean changed = false;
+		for (String section : java.util.List.of("dependencies", "devDependencies")) {
+			if (!root.has(section)) continue;
+			var dependency = root.getAsJsonObject(section).remove("fsevents");
+			if (dependency == null) continue;
+			if (!optional.has("fsevents")) optional.add("fsevents", dependency);
+			changed = true;
+		}
+		if (changed) {
+			root.add("optionalDependencies", optional);
+			Files.writeString(packageFile, new GsonBuilder().setPrettyPrinting().disableHtmlEscaping().create().toJson(root) + "\n");
+		}
+		return changed;
+	}
+
 	static void initializeMavenCoordinates(Path file, String legio) throws IOException, org.apache.maven.plugin.MojoExecutionException {
 		var coordinates = InitMojo.initialModuleModel(legio);
 		var root = JsonParser.parseString(Files.readString(file)).getAsJsonObject();

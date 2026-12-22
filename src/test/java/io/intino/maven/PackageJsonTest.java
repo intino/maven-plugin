@@ -10,6 +10,33 @@ import static org.junit.jupiter.api.Assertions.*;
 class PackageJsonTest {
 	@TempDir Path client;
 	@org.junit.jupiter.params.ParameterizedTest
+	@org.junit.jupiter.params.provider.ValueSource(strings = {"dependencies", "devDependencies"})
+	void fseventsBecomesOptionalAndKeepsItsVersion(String section) throws Exception {
+		Path file = client.resolve("package.json");
+		Files.writeString(file, "{\"" + section + "\":{\"fsevents\":\"^2.1.2\",\"other\":\"1\"},\"scripts\":{\"build\":\"webpack\"}}");
+		assertTrue(PackageJson.makeFseventsOptional(file));
+		var root = JsonParser.parseString(Files.readString(file)).getAsJsonObject();
+		assertFalse(root.getAsJsonObject(section).has("fsevents"));
+		assertEquals("1", root.getAsJsonObject(section).get("other").getAsString());
+		assertEquals("^2.1.2", root.getAsJsonObject("optionalDependencies").get("fsevents").getAsString());
+		assertEquals("webpack", root.getAsJsonObject("scripts").get("build").getAsString());
+		String saved = Files.readString(file);
+		assertFalse(PackageJson.makeFseventsOptional(file));
+		assertEquals(saved, Files.readString(file));
+	}
+	@Test void explicitOptionalVersionWinsAndUnrelatedManifestsAreUntouched() throws Exception {
+		Path file = client.resolve("package.json");
+		Files.writeString(file, "{\"devDependencies\":{\"fsevents\":\"1\"},\"optionalDependencies\":{\"fsevents\":\"2\",\"other\":\"3\"}}");
+		PackageJson.makeFseventsOptional(file);
+		var optional = JsonParser.parseString(Files.readString(file)).getAsJsonObject().getAsJsonObject("optionalDependencies");
+		assertEquals("2", optional.get("fsevents").getAsString());
+		assertEquals("3", optional.get("other").getAsString());
+		String json = "{ \"dependencies\": {\"react\": \"19\"} }";
+		Files.writeString(file, json);
+		assertFalse(PackageJson.makeFseventsOptional(file));
+		assertEquals(json, Files.readString(file));
+	}
+	@org.junit.jupiter.params.ParameterizedTest
 	@org.junit.jupiter.params.provider.ValueSource(strings = {"{}", "{\"dependencies\":{\"react\":\"19\"}}"})
 	void recoversMissingWebArtifactMetadataFromLegacyClient(String json) throws Exception {
 		Path file = client.resolve("package.json");

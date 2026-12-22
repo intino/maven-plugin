@@ -11,6 +11,24 @@ import static org.junit.jupiter.api.Assertions.*;
 class UiDependenciesTest {
 	@TempDir Path client;
 
+	@Test void fseventsIsOptionalBeforeInstallingAndNextInstallIsSkipped() throws Exception {
+		Files.writeString(client.resolve("package.json"), "{\"devDependencies\":{\"fsevents\":\"^2.1.2\"}}");
+		Path npm = client.resolve("npm");
+		Files.writeString(npm, """
+			#!/bin/sh
+			set -e
+			node -e 'const p=require("./package.json");if(p.devDependencies.fsevents || p.optionalDependencies.fsevents !== "^2.1.2") process.exit(1);'
+			echo install >> calls
+			mkdir -p node_modules/.bin
+			touch node_modules/.bin/webpack
+			""");
+		assertTrue(npm.toFile().setExecutable(true));
+		var log = new SystemStreamLog();
+		UiDependencies.install(client, npm.toString(), log);
+		UiDependencies.install(client, npm.toString(), log);
+		assertEquals(1, Files.readAllLines(client.resolve("calls")).size());
+	}
+
 	@Test void skipsReadyDependenciesButReinstallsAfterManifestLockOrMissingWebpack() throws Exception {
 		Files.writeString(client.resolve("package.json"), "{}");
 		Path npm = client.resolve("npm");

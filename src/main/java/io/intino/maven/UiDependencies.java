@@ -19,6 +19,8 @@ final class UiDependencies {
 	static void install(Path client, String executable, Log log) throws MojoExecutionException {
 		Path marker = client.resolve("node_modules/.intino-dependencies.sha256");
 		try {
+			if (PackageJson.makeFseventsOptional(client.resolve("package.json")))
+				log.info("fsevents pasa a optionalDependencies para permitir la instalación en Linux y Windows");
 			boolean webpack = Files.isRegularFile(client.resolve("node_modules/.bin/webpack")) || Files.isRegularFile(client.resolve("node_modules/.bin/webpack.cmd"));
 			if (webpack && Files.isRegularFile(marker) && Files.readString(marker).equals(fingerprint(client, executable))) {
 				log.info("Client dependencies are up to date; skipping install in " + client);
