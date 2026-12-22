@@ -59,7 +59,7 @@ Después, ejecute de nuevo el script sin `--pom-only` para completar la migraci�
 
 El script configura automáticamente el repositorio de plugins mediante un POM temporal y usa `intino:init` para leer la versión de Konos de cada `artifact.legio`. Por defecto consulta `maven-metadata.xml` de Artifactory Intino y utiliza la versión anunciada en `<release>`; muestra en consola la versión elegida y no selecciona snapshots automáticamente. Requiere Bash, Maven, Java y curl para esa consulta.
 
-Puede fijar una versión con `INTINO_PLUGIN_VERSION=1.0.9 bash intino-init.sh`. Con esa variable no consulta los metadatos ni requiere curl, lo que permite usar una versión instalada localmente. La versión seleccionada debe incluir el goal `init` y, para el modo completo, la opción `intino.skipMigrated` de `import` (disponible desde 1.0.5). Si la consulta falla o no anuncia una release válida, el script termina con un mensaje y no genera POM: no recurre silenciosamente a una versión fija. La consulta tiene un límite de 30 segundos. La versión elegida se usa para los goals de inicialización e importación; no actualiza el plugin de los módulos ya migrados.
+Puede fijar una versión con `INTINO_PLUGIN_VERSION=1.0.10 bash intino-init.sh`. Con esa variable no consulta los metadatos ni requiere curl, lo que permite usar una versión instalada localmente. La versión seleccionada debe incluir el goal `init` y, para el modo completo, la opción `intino.skipMigrated` de `import` (disponible desde 1.0.5). Si la consulta falla o no anuncia una release válida, el script termina con un mensaje y no genera POM: no recurre silenciosamente a una versión fija. La consulta tiene un límite de 30 segundos. La versión elegida se usa para los goals de inicialización e importación; no actualiza el plugin de los módulos ya migrados.
 
 ### Configuración manual alternativa
 
@@ -96,7 +96,7 @@ Cree este `pom.xml` en la raíz del proyecto, junto a `project.legio`, y adapte 
       <plugin>
         <groupId>io.intino</groupId>
         <artifactId>intino-maven-plugin</artifactId>
-        <version>1.0.9</version>
+        <version>1.0.10</version>
         <inherited>false</inherited>
       </plugin>
     </plugins>
@@ -130,7 +130,7 @@ Tras crear o cambiar los POM durante una migración, ejecute `mvn -pl :inventari
 Si los POM de los módulos ya existen y falta únicamente el agregador en la raíz, puede crearlo sin POM previo mediante la coordenada completa del plugin:
 
 ```bash
-mvn io.intino:intino-maven-plugin:1.0.9:init
+mvn io.intino:intino-maven-plugin:1.0.10:init
 ```
 
 Si no existe POM raíz, detecta los servidores hijos con `artifact.legio` y crea el agregador y los POM iniciales que falten. Si ya existe un POM raíz con `<modules>`, lee esa lista y conserva el agregador y todos los POM existentes. Excluye los artefactos cliente con `WebImports`.
@@ -154,7 +154,7 @@ mvn -pl :inventario intino:compile
 mvn package
 ```
 
-Si aparece `No plugin found for prefix 'intino'`, compruebe que el POM raíz contiene tanto la declaración del plugin como `pluginRepositories`, tal y como muestra el ejemplo. También puede invocar `mvn -N io.intino:intino-maven-plugin:1.0.9:init` para evitar la búsqueda por prefijo; esta alternativa sigue necesitando que el plugin esté instalado localmente o disponible en un repositorio de plugins configurado.
+Si aparece `No plugin found for prefix 'intino'`, compruebe que el POM raíz contiene tanto la declaración del plugin como `pluginRepositories`, tal y como muestra el ejemplo. También puede invocar `mvn -N io.intino:intino-maven-plugin:1.0.10:init` para evitar la búsqueda por prefijo; esta alternativa sigue necesitando que el plugin esté instalado localmente o disponible en un repositorio de plugins configurado.
 
 Los POM iniciales sirven para ejecutar `import`; las coordenadas y la configuración definitivas se generan desde Legio en la importación. Para usar `init` sin ningún POM, el plugin debe estar instalado localmente o disponible mediante un repositorio de plugins configurado en `settings.xml`.
 
@@ -179,7 +179,7 @@ Después de migrar, `pom.xml` es la fuente de verdad. Cambie la versión de Kono
 <plugin>
   <groupId>io.intino</groupId>
   <artifactId>intino-maven-plugin</artifactId>
-  <version>1.0.9</version>
+  <version>1.0.10</version>
   <configuration>
     <legio2mavenVersion>1.2.6</legio2mavenVersion>
     <legio2packagejsonVersion>1.3.5</legio2packagejsonVersion>
@@ -219,7 +219,7 @@ Maven necesita un `pom.xml` para poder ejecutar un plugin. Si el proyecto todav�
   <build><plugins><plugin>
     <groupId>io.intino</groupId>
     <artifactId>intino-maven-plugin</artifactId>
-    <version>1.0.9</version>
+    <version>1.0.10</version>
     <configuration>
       <legio2mavenVersion>1.2.6</legio2mavenVersion>
       <legio2packagejsonVersion>1.3.5</legio2packagejsonVersion>
@@ -354,6 +354,8 @@ En proyectos ya migrados, ejecute una vez `mvn intino:resolve-web-artifacts` des
 El origen se configura como cualquier repositorio Maven del proyecto:
 
 El resolvedor también convierte automáticamente las referencias antiguas `file:.intino/web-artifacts/...` a `intinoWebArtifacts`, usando los metadatos Maven del paquete local o las coordenadas del Legio como ayuda de migración. Conserva la versión seleccionada en la referencia de `package.json`. Esta conversión no reimporta el POM. Si no puede determinar las coordenadas, informa del error para que se declaren explícitamente.
+
+Si un `package.json` antiguo o generado no tiene el campo `intinoWebArtifacts`, el resolvedor y el empaquetado recuperan las declaraciones `WebArtifact` del `artifact.legio` cliente y las guardan antes del build npm. No es necesario que existan referencias `file:`. Cuando el campo ya existe, incluso vacío, se respeta como configuración del cliente y no se vuelven a añadir dependencias desde Legio. Las dependencias declaradas explícitamente en npm también se conservan.
 
 ```xml
 <repositories>

@@ -9,6 +9,29 @@ import static org.junit.jupiter.api.Assertions.*;
 
 class PackageJsonTest {
 	@TempDir Path client;
+	@org.junit.jupiter.params.ParameterizedTest
+	@org.junit.jupiter.params.provider.ValueSource(strings = {"{}", "{\"dependencies\":{\"react\":\"19\"}}"})
+	void recoversMissingWebArtifactMetadataFromLegacyClient(String json) throws Exception {
+		Path file = client.resolve("package.json");
+		Files.writeString(file, json);
+		Files.writeString(client.resolve("artifact.legio"), "WebArtifact(\"io.intino.alexandria\", \"ui-framework-elements\", \"7.4.25\") alexandria-ui-elements");
+		PackageJson.migrateLegacyWebArtifacts(client);
+		assertEquals(java.util.List.of(new WebArtifact("io.intino.alexandria", "ui-framework-elements", "7.4.25", "alexandria-ui-elements")), PackageJson.webArtifacts(file));
+		Files.delete(client.resolve("artifact.legio"));
+		String saved = Files.readString(file);
+		PackageJson.migrateLegacyWebArtifacts(client);
+		assertEquals(saved, Files.readString(file));
+	}
+	@org.junit.jupiter.params.ParameterizedTest
+	@org.junit.jupiter.params.provider.ValueSource(strings = {"{}", "{\"ui\":{\"groupId\":\"example\",\"artifactId\":\"ui-elements\",\"version\":\"2\"}}"})
+	void explicitMetadataIsAuthoritativeEvenWhenEmpty(String metadata) throws Exception {
+		Path file = client.resolve("package.json");
+		String json = "{\"intinoWebArtifacts\":" + metadata + "}";
+		Files.writeString(file, json);
+		Files.writeString(client.resolve("artifact.legio"), "WebArtifact(\"example\", \"ui-elements\", \"1\") ui\nWebArtifact(\"example\", \"other\", \"1\") other");
+		PackageJson.migrateLegacyWebArtifacts(client);
+		assertEquals(json, Files.readString(file));
+	}
 	@Test void migratedClientPackagesWithoutLegioAndKeepsItsNpmVersion() throws Exception {
 		Path file = client.resolve("package.json"), legio = client.resolve("artifact.legio");
 		Files.writeString(file, "{\"name\":\"client-elements\",\"version\":\"3.0\",\"dependencies\":{\"ui\":\"file:.intino/web-artifacts/ui-2\"}}");
