@@ -132,6 +132,13 @@ class ImportMojoTest {
 		org.junit.jupiter.api.Assertions.assertEquals("1.2.6", configuration.getChild("legio2mavenVersion").getValue());
 		org.junit.jupiter.api.Assertions.assertEquals("1.3.5", configuration.getChild("legio2packagejsonVersion").getValue());
 	}
+	@Test void legacyPositionalDslAndParametersWithDefaultsAreMigrated() throws Exception {
+		var method = ImportMojo.class.getDeclaredMethod("configuration", String.class);
+		method.setAccessible(true);
+		var configuration = (org.codehaus.plexus.util.xml.Xpp3Dom) method.invoke(new ImportMojo(), "Dsl(\"konos\", \"14.2.2\") > Builder(generationPackage=\"box\")\nParameter(\"port\")\nParameter(\"dsl-group-id-pattern\", \"monet.forge.dsls.%s\")\nParameter(\"dsl-artifact-id-pattern\", \"builder\")");
+		org.junit.jupiter.api.Assertions.assertEquals("14.2.2", configuration.getChild("intinoBuilderVersion").getValue());
+		org.junit.jupiter.api.Assertions.assertEquals("port;dsl-group-id-pattern;dsl-artifact-id-pattern", configuration.getChild("moduleParameters").getValue());
+	}
 	@Test void explicitConverterVersionsArePreservedWithoutKonos() throws Exception {
 		var mojo = new ImportMojo();
 		set(mojo, "legio2mavenVersion", "2.0");

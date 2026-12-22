@@ -42,7 +42,7 @@ public final class ImportMojo extends AbstractMojo {
 	private static final Pattern WEB_ARTIFACT = Pattern.compile("WebArtifact\\(\\s*\\\"([^\\\"]+)\\\"\\s*,\\s*\\\"([^\\\"]+)\\\"\\s*,\\s*\\\"([^\\\"]+)\\\"\\s*\\)\\s*([^\\s]+)");
 	private static final Pattern UI_SERVICE = Pattern.compile("(?m)^\\s*Service(?:\\([^\\r\\n]*\\))?\\s+([A-Za-z][A-Za-z0-9_]*)\\s+(?:as|is)\\s+UI\\b");
 	private static final Pattern GENERATION_PACKAGE = Pattern.compile("(?s)Builder.*?generationPackage\\s*=\\s*\\\"([^\\\"]+)\\\"");
-	private static final Pattern PARAMETER = Pattern.compile("Parameter\\s*\\(\\s*\\\"([^\\\"]+)\\\"\\s*\\)");
+	private static final Pattern PARAMETER = Pattern.compile("Parameter\\s*\\(\\s*\\\"([^\\\"]+)\\\"(?:\\s*,\\s*\\\"(?:\\\\.|[^\\\"\\\\])*\\\")?\\s*\\)");
 	private static final Pattern IDEA_OUTPUT = Pattern.compile("<output\\s+url=\\\"file://\\$PROJECT_DIR\\$/([^\\\"]+)\\\"");
 	private static final String INTINO_PLUGIN_REPOSITORY_ID = "intino-maven";
 	private static final String INTINO_PLUGIN_REPOSITORY_URL = "https://artifactory.intino.io/artifactory/release-libraries";

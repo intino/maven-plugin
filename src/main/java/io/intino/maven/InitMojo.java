@@ -76,7 +76,11 @@ public final class InitMojo extends AbstractMojo {
 		var declarations = Pattern.compile("\\bDsl\\s*\\(([^)]*)\\)", Pattern.DOTALL).matcher(artifact);
 		while (declarations.find()) {
 			String attributes = declarations.group(1);
-			if (!Pattern.compile("\\bname\\s*=\\s*\"Konos\"").matcher(attributes).find()) continue;
+			var positional = Pattern.compile("\\s*\"([^\"]+)\"\\s*,\\s*\"([^\"]+)\"\\s*").matcher(attributes);
+			if (positional.matches() && "Konos".equalsIgnoreCase(positional.group(1))) return positional.group(2);
+			boolean namedKonos = Pattern.compile("\\bname\\s*=\\s*\"Konos\"", Pattern.CASE_INSENSITIVE).matcher(attributes).find();
+			boolean positionalKonos = Pattern.compile("^\\s*\"Konos\"\\s*(?:,|$)", Pattern.CASE_INSENSITIVE).matcher(attributes).find();
+			if (!namedKonos && !positionalKonos) continue;
 			var version = Pattern.compile("\\bversion\\s*=\\s*\"([^\"]+)\"").matcher(attributes);
 			if (version.find()) return version.group(1);
 			throw new MojoExecutionException("Missing version in Dsl(name=\"Konos\", version=\"...\") in artifact.legio");

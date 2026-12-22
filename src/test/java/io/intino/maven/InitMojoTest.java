@@ -67,10 +67,14 @@ class InitMojoTest {
 	@Test void readsKonosVersionWithoutConfusingOtherDsls() throws Exception {
 		assertEquals("14.2.2", InitMojo.konosVersion("Dsl(name=\"Other\", version=\"1.0\")\nDsl(name=\"Konos\", version=\"14.2.2\") > Builder(generationPackage=\"box\")"));
 		assertEquals("14.3.5", InitMojo.konosVersion("Dsl(\n version = \"14.3.5\", name = \"Konos\")"));
+		assertEquals("14.2.2", InitMojo.konosVersion("Dsl(\"konos\", \"14.2.2\") > Builder(generationPackage=\"box\")"));
+		assertEquals("14.2.2", InitMojo.konosVersion("Dsl(name=\"konos\", version=\"14.2.2\")"));
+		assertEquals("14.2.2", InitMojo.konosVersion("Dsl(\"Other\", \"1\")\nDsl(\"Konos\", \"14.2.2\")"));
 	}
 
 	@Test void requiresAnExplicitKonosVersion() {
 		assertThrows(MojoExecutionException.class, () -> InitMojo.konosVersion("Dsl(name=\"Konos\")"));
+		assertThrows(MojoExecutionException.class, () -> InitMojo.konosVersion("Dsl(\"konos\")"));
 	}
 	@Test void otherDslsDoNotRequireKonos() throws Exception {
 		org.junit.jupiter.api.Assertions.assertNull(InitMojo.konosVersion("Dsl(name=\"Other\", version=\"1.0\")"));
