@@ -357,6 +357,8 @@ public final class ImportMojo extends AbstractMojo {
 		ToolRunner.run(converter, moduleDirectory, List.of(moduleDirectory.toString(), projectFile.toString(), credentials.toString()));
 		if (!Files.isRegularFile(moduleDirectory.resolve("package.json")) || !Files.isRegularFile(moduleDirectory.resolve("pnpm-workspace.yaml")))
 			throw new MojoExecutionException("legio2packagejson did not create package.json and pnpm-workspace.yaml in " + moduleDirectory);
+		try { PackageJson.makeFseventsOptional(moduleDirectory.resolve("package.json")); }
+		catch (IOException exception) { throw new MojoExecutionException("Cannot configure optional client dependencies in " + moduleDirectory, exception); }
 	}
 
 	private void unpackWebArtifacts(String legio, Path clientDirectory) throws MojoExecutionException {
