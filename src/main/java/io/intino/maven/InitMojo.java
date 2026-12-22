@@ -89,8 +89,14 @@ public final class InitMojo extends AbstractMojo {
 		if (Files.exists(pom)) { getLog().info("Keeping existing " + pom); return; }
 		if (!isServer(module)) { getLog().warn("Skipping module without server artifact.legio: " + module); return; }
 		String artifact = Files.readString(module.resolve("artifact.legio"));
-		String builder = konosVersion(artifact);
-		var model = initialModuleModel(artifact);
+		String builder;
+		Model model;
+		try {
+			builder = konosVersion(artifact);
+			model = initialModuleModel(artifact);
+		} catch (MojoExecutionException exception) {
+			throw new MojoExecutionException("Cannot initialize " + module.resolve("artifact.legio") + ": " + exception.getMessage(), exception);
+		}
 		model.addRepository(repository()); model.addPluginRepository(repository());
 		var plugin = new Plugin();
 		plugin.setGroupId("io.intino"); plugin.setArtifactId("intino-maven-plugin"); plugin.setVersion(mojoExecution.getVersion());
@@ -117,8 +123,10 @@ public final class InitMojo extends AbstractMojo {
 
 	private static String artifactAttribute(String attributes, String name) throws MojoExecutionException {
 		var matcher = Pattern.compile("\\b" + name + "\\s*=\\s*\"([^\"]+)\"").matcher(attributes);
-		if (!matcher.find()) throw new MojoExecutionException("Missing " + name + " in Artifact declaration in artifact.legio");
-		return matcher.group(1);
+		if (matcher.find()) return matcher.group(1);
+		var positional = Pattern.compile("\\s*\"([^\"]+)\"\\s*,\\s*\"([^\"]+)\"\\s*").matcher(attributes);
+		if (positional.matches()) return positional.group("groupId".equals(name) ? 1 : 2);
+		throw new MojoExecutionException("Missing " + name + " in Artifact declaration in artifact.legio");
 	}
 
 	private static Repository repository() {
